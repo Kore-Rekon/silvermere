@@ -239,3 +239,44 @@ fn a_realm_dll_of_another_build_skips_only_the_screens() {
         other => panic!("{other:?}"),
     }
 }
+
+/// MajorMUD Plus's message file is copied only on request, from a directory or a zip.
+#[test]
+fn plus_text_is_copied_only_on_request() {
+    use silvermere_import::assets::{AssetError, PLUS_TEXT_FILE, copy_plus_text};
+    use silvermere_import::zip::Archive;
+
+    let from = dir("plus-from");
+    let dest = dir("plus-out");
+    std::fs::write(from.join("wccmmpls.msg"), b"MAINMENU {x} T\r\n").unwrap();
+    let written = copy_plus_text(&from, &dest).unwrap();
+    assert_eq!(written, dest.join(PLUS_TEXT_FILE));
+    assert_eq!(
+        std::fs::read(dest.join(PLUS_TEXT_FILE)).unwrap(),
+        b"MAINMENU {x} T\r\n"
+    );
+
+    // the same file from a zip, matched in any case
+    let zip = stock_data::zip();
+    let bytes = std::fs::read(&zip).unwrap();
+    let archive = Archive::new("package.zip", &bytes).unwrap();
+    let member = archive
+        .entries()
+        .iter()
+        .find(|e| !e.is_dir() && e.file_name().eq_ignore_ascii_case(PLUS_TEXT_FILE))
+        .unwrap();
+    let want = archive.read(member).unwrap();
+    copy_plus_text(&zip, &dest).unwrap();
+    assert_eq!(std::fs::read(dest.join(PLUS_TEXT_FILE)).unwrap(), want);
+
+    // the ordinary asset pass still leaves every Plus file alone
+    let plain = dir("plus-plain");
+    unpack_assets(&from, &plain, false, false).unwrap();
+    assert!(!plain.join(PLUS_TEXT_FILE).exists());
+
+    // a source without the file is an error naming it
+    match copy_plus_text(&dir("plus-empty"), &dir("plus-empty-out")) {
+        Err(AssetError::Missing(name)) => assert_eq!(name, PLUS_TEXT_FILE),
+        other => panic!("{other:?}"),
+    }
+}

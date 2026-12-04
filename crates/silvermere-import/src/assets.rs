@@ -7,7 +7,9 @@
 //! `WCCMMUD.NOT` (main menu R) and the sysop menu's `WCCMMUD.RLN`, `WCCMMSYS.REL` and
 //! `WCCMMSYS.NOT` (docs/sysop.md), and the game's long text (T-138): the help, the
 //! creation screens and the `.MSG` text blocks from [`TEXT_FILES`], and the long screens
-//! [`dll_text`](crate::dll_text) takes out of `WCCMMUD.DLL` into `DLLTEXT.TXT`. The distribution ships the description files packed:
+//! [`dll_text`](crate::dll_text) takes out of `WCCMMUD.DLL` into `DLLTEXT.TXT`. MajorMUD
+//! Plus's [`PLUS_TEXT_FILE`] is optional and only [`copy_plus_text`] writes it. The
+//! distribution ships the description files packed:
 //! its install step `WCCMISC.BAT` runs `pkunzip -o` on `WCCHSE.ZIP`, `WCCEMB.ZIP`,
 //! `WCCBAN.ZIP`, `WCCSTA.ZIP` and `WCCSTO.ZIP` into the BBS directory, where the DLL opens
 //! them by name.
@@ -32,6 +34,9 @@ pub const ASSET_EXTENSIONS: &[&str] = &[
 /// The message files whose text the engine reads at start-up (help, creation screens, text
 /// blocks).
 pub const TEXT_FILES: &[&str] = &["WCCMMUD.MSG", "WCCMMHLP.MSG", "WCCTEXT.MSG"];
+
+/// MajorMUD Plus's message file, copied only by `--plus`; the add-on is a separate product.
+pub const PLUS_TEXT_FILE: &str = "WCCMMPLS.MSG";
 
 /// Every file the game's long text needs in the assets directory: [`TEXT_FILES`] and the
 /// DLL's screens.
@@ -146,8 +151,8 @@ fn files_by_name(dir: &Path) -> Result<HashMap<String, PathBuf>, AssetError> {
     Ok(out)
 }
 
-/// The files of MajorMUD Plus (`WCCMMPLS.*`), a separate add-on the MBBSEmu package carries
-/// beside the game: the engine reads none of them, so they are not assets.
+/// The files of MajorMUD Plus (`WCCMMPLS.*`), a separate add-on. The ordinary asset pass
+/// leaves them alone; only [`copy_plus_text`] installs the add-on's message file.
 fn is_plus_file(upper_name: &str) -> bool {
     upper_name.starts_with("WCCMMPLS.")
 }
@@ -195,6 +200,9 @@ pub fn unpack_assets_checked(
         });
         for e in zip.entries().iter().filter(|e| !e.is_dir()) {
             let name = e.file_name().to_ascii_uppercase();
+            if is_plus_file(&name) {
+                continue;
+            }
             chosen.insert(name, (counts.len() - 1, zip.read(e)?));
         }
     }
@@ -271,6 +279,35 @@ pub fn unpack_assets_checked(
         c.written += 1;
     }
     Ok(counts)
+}
+
+/// Copies MajorMUD Plus's message file from `from` (a directory or zip) into `dest`, as
+/// `import --plus` does. An existing file is replaced, because naming the add-on is an
+/// explicit request for its text. Returns the file written.
+pub fn copy_plus_text(from: &Path, dest: &Path) -> Result<PathBuf, AssetError> {
+    let bytes = if from.is_dir() {
+        let files = files_by_name(from)?;
+        let path = files
+            .get(PLUS_TEXT_FILE)
+            .ok_or_else(|| AssetError::Missing(PLUS_TEXT_FILE.to_string()))?;
+        std::fs::read(path).map_err(io(path))?
+    } else {
+        let bytes = std::fs::read(from).map_err(io(from))?;
+        let name = from
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let archive = Archive::new(&name, &bytes)?;
+        let entry = archive
+            .entries()
+            .iter()
+            .find(|e| !e.is_dir() && e.file_name().eq_ignore_ascii_case(PLUS_TEXT_FILE))
+            .ok_or_else(|| AssetError::Missing(PLUS_TEXT_FILE.to_string()))?;
+        archive.read(entry)?
+    };
+    std::fs::create_dir_all(dest).map_err(io(dest))?;
+    let target = dest.join(PLUS_TEXT_FILE);
+    std::fs::write(&target, bytes).map_err(io(&target))?;
+    Ok(target)
 }
 
 /// The files of [`TEXT_ASSETS`] that `dest` lacks (names in any case).

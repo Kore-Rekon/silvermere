@@ -10,7 +10,7 @@ game's record layouts (`crates/silvermere-import`).
 silvermere import [ZIP|DIR|FILE.mdb | --from DIR|ZIP|FILE.mdb | --download] [--live] [--map-files WCCMP001.VIR,NEWMP001.VIR] [--dry-run]
                   [--json OUT] [--content-only | --reset-state] [--with-users] [--door-users]
                   [--allow-duplicates] [--legacy-tz ZONE] [--no-patches | --patches PATH]
-                  [--overwrite-assets] [--database-url URL]
+                  [--overwrite-assets] [--plus DIR|ZIP] [--database-url URL]
 ```
 
 ## Sources
@@ -60,6 +60,7 @@ silvermere import [ZIP|DIR|FILE.mdb | --from DIR|ZIP|FILE.mdb | --download] [--l
 | `--no-patches` | Skip the `WCCUPDAT.DAT` patches (see "Patches"). |
 | `--patches PATH` | The patch file to apply instead of `DIR/WCCUPDAT.DAT`. A missing file is a warning, not an error. |
 | `--overwrite-assets` | Replace the files already in `<data_dir>/assets/` (by default they are kept). |
+| `--plus DIR\|ZIP` | Copy MajorMUD Plus's `WCCMMPLS.MSG` from this directory or zip into `<data_dir>/assets/`. The add-on is a separate product: its text is optional and is not one of the game's required assets. |
 | `--database-url URL` | `sqlite://...` or `postgres://...`; also `SILVERMERE_DATABASE_URL`. Default `sqlite://data/silvermere.db`. Migrations run first. |
 
 Each file gets a count line, then the timings (a dry run says "to write" for "written"):
@@ -160,6 +161,13 @@ format or other placeholders) is made good from the cached stock package, withou
 the stock file replaces the one that does not parse, which is kept beside it as `NAME.REALM`,
 and one line says so. The same check runs when the server starts, downloading the package if
 needed, so one file never leaves all the help and screens uninstalled.
+
+MajorMUD Plus's message file is separate. `--plus DIR|ZIP` copies its `WCCMMPLS.MSG` into the
+assets directory unchanged, replacing any earlier copy, because naming the add-on is an
+explicit request for its text. The ordinary archive and loose-file pass leaves every
+`WCCMMPLS.*` file alone. Without the flag a realm keeps whatever copy it already has, or sees
+the Plus screens' placeholder; a missing Plus file is never one of the reasons a start-up
+downloads or repairs the game's text.
 
 Names match in any case, as on DOS. A file already in the assets directory is kept (counted
 "kept") unless `--overwrite-assets`, which writes over it under its existing name. A dry run
