@@ -240,6 +240,60 @@ fn a_realm_dll_of_another_build_skips_only_the_screens() {
     }
 }
 
+/// A one-member ZIP with `data` stored uncompressed: the importer only reads, so a stored
+/// entry needs no compressor.
+fn stored_zip(name: &str, data: &[u8]) -> Vec<u8> {
+    use silvermere_import::zip::crc32;
+
+    let mut out = Vec::new();
+    let name = name.as_bytes();
+    let crc = crc32(data);
+    let local = 30 + name.len() as u32 + data.len() as u32;
+    // local file header
+    out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+    out.extend_from_slice(&20u16.to_le_bytes()); // version needed
+    out.extend_from_slice(&0u16.to_le_bytes()); // flags
+    out.extend_from_slice(&0u16.to_le_bytes()); // stored
+    out.extend_from_slice(&0u16.to_le_bytes()); // time
+    out.extend_from_slice(&0u16.to_le_bytes()); // date
+    out.extend_from_slice(&crc.to_le_bytes());
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes()); // extra
+    out.extend_from_slice(name);
+    out.extend_from_slice(data);
+    // central directory
+    out.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+    out.extend_from_slice(&20u16.to_le_bytes()); // version made by
+    out.extend_from_slice(&20u16.to_le_bytes()); // version needed
+    out.extend_from_slice(&0u16.to_le_bytes()); // flags
+    out.extend_from_slice(&0u16.to_le_bytes()); // stored
+    out.extend_from_slice(&0u16.to_le_bytes()); // time
+    out.extend_from_slice(&0u16.to_le_bytes()); // date
+    out.extend_from_slice(&crc.to_le_bytes());
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes()); // extra
+    out.extend_from_slice(&0u16.to_le_bytes()); // comment
+    out.extend_from_slice(&0u16.to_le_bytes()); // disk start
+    out.extend_from_slice(&0u16.to_le_bytes()); // internal attrs
+    out.extend_from_slice(&0u32.to_le_bytes()); // external attrs
+    out.extend_from_slice(&0u32.to_le_bytes()); // local offset
+    out.extend_from_slice(name);
+    // end of central directory
+    out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes()); // disk
+    out.extend_from_slice(&0u16.to_le_bytes()); // central directory's disk
+    out.extend_from_slice(&1u16.to_le_bytes()); // entries on this disk
+    out.extend_from_slice(&1u16.to_le_bytes()); // total entries
+    out.extend_from_slice(&(46 + name.len() as u32).to_le_bytes()); // directory size
+    out.extend_from_slice(&local.to_le_bytes()); // directory start
+    out.extend_from_slice(&0u16.to_le_bytes()); // comment
+    out
+}
+
 /// MajorMUD Plus's message file is copied only on request, from a directory or a zip.
 #[test]
 fn plus_text_is_copied_only_on_request() {
@@ -279,4 +333,22 @@ fn plus_text_is_copied_only_on_request() {
         Err(AssetError::Missing(name)) => assert_eq!(name, PLUS_TEXT_FILE),
         other => panic!("{other:?}"),
     }
+}
+
+/// The ordinary asset pass also leaves a Plus member alone when it arrives inside one of the
+/// five nested archives; only `copy_plus_text` installs the add-on's file.
+#[test]
+fn a_nested_plus_member_is_not_unpacked() {
+    let from = dir("plus-nested-from");
+    let dest = dir("plus-nested-out");
+    std::fs::write(
+        from.join("WCCHSE.ZIP"),
+        stored_zip("WCCMMPLS.MSG", b"MAINMENU {x} T\r\n"),
+    )
+    .unwrap();
+
+    let counts = unpack_assets(&from, &dest, false, false).unwrap();
+    assert!(!dest.join("WCCMMPLS.MSG").exists());
+    assert_eq!(count(&counts, "WCCHSE.ZIP").files, 0);
+    assert_eq!(count(&counts, "WCCHSE.ZIP").written, 0);
 }

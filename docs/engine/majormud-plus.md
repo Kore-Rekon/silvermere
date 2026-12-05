@@ -9,8 +9,10 @@ text ([text.md](../text.md)); without that file they show a placeholder.
 The add-on is on when `game.addons` contains `"all"` or `"plus"`. With neither, the
 `[MAJORMUD]:` menu is byte-identical to the base game and no Plus state exists. The option
 records inside the add-on's message file are not read: every value comes from
-`[game.plus]`. `SYSOP RELOAD` re-reads it with the rest of the configuration, as the original
-did when the BBS reloaded.
+`[game.plus]`. The section is startup-only, like `game.addons` and the other keys in
+[web.md](../web.md#applying-a-change): `SYSOP RELOAD` leaves it as it was, so a change needs a
+restart. The original re-read these options when the BBS reloaded; that automatic reload is
+not carried.
 
 ## State and entry
 
@@ -56,12 +58,13 @@ The rules are:
 - A pending save logs `MajorMUD Plus description awaits approval` with the account and
   character. There is no mail system; the sysop's listing is the inbox.
 
-The editor is a `desclen` by 80 buffer. On an ANSI terminal of at least 80x23 it is a
-full-screen editor: printable characters insert, arrows/Home/End move, Backspace/Delete
-remove, Enter opens a new line, Ctrl-G saves and Ctrl-O or Escape aborts. Its status line
-shows the cursor row and the row count. Smaller or non-ANSI sessions get a port-only
-line-by-line fallback: the current text is printed, each line is prompted with `:`, `.`
-stops, `X` saves and `Q` aborts. Aborting changes nothing and charges nothing.
+The editor is a `desclen` by 80 buffer. On a non-scrolling ANSI terminal of at least 80x23
+it is a full-screen editor: printable characters insert, arrows/Home/End move,
+Backspace/Delete remove, Enter opens a new line, Ctrl-G saves and Ctrl-O or Escape aborts.
+Its status line shows the cursor row and the row count. Smaller or non-ANSI sessions, and
+scrolling-log clients such as Mudlet and TinTin++ (named by their GMCP `Core.Hello`), get a
+port-only line-by-line fallback: the current text is printed, each line is prompted with
+`:`, `.` stops, `X` saves and `Q` aborts. Aborting changes nothing and charges nothing.
 
 The description menu shows the current text or `<None>`, followed by the approval warning
 when the stored record is missing or unapproved. `D` edits, `A` shows the about screen and
@@ -91,7 +94,16 @@ empty list, and restores the sysop prompt.
 A registry is keyed by the character's first name, while descriptions are keyed by account.
 The row has ten custom lines and an age. It is intentionally not tied to the character or
 account: a deleted character leaves its registry until a sysop removes it, a reroll to the
-same first name inherits it, and a new character with that name inherits it too.
+same first name inherits it, and a new character with that name inherits it too. The login
+gate reads the row with the character when the add-on is on; a new character's row is read
+again when its name is validated (`RegistryLoad`), so a reroll or a reused name starts from
+that name's row, not from the previous character's cache or an empty draft. A sysop's
+`GOD <user> CHANGE NAME` drops the cache too, so the renamed character starts from the new
+name's row. A login whose character came from the engine's queued record (T-075) may hold a
+different first name from the gate's read, so it leaves the cache unloaded and the first `E`
+reads that name's row. A login the gate did not read (the add-on was off) also stays
+unloaded; `game.addons` is startup-only, so turning the add-on on needs a restart, which
+reads the row at login.
 
 `E` edits the player's registry. The editor shows `Current registry settings:`, every line
 with its number, and the age; age 0 shows `Default based on time played`. A field answer is
@@ -113,19 +125,20 @@ uses the same legal-level names as the rest of the game.
 
 `MUDREG <first name>` is the in-realm version of `L`. It answers with the card and the normal
 game prompt rather than the registry lookup prompt, and it exists only with the add-on
-enabled. The original's global `/mudreg` BBS verb has no equivalent; see
+enabled. The original's global `/mudreg` BBS verb becomes the in-realm `MUDREG` command; see
 [differences.md](../differences.md#majormud-plus).
 
 ## Buying a life
 
 `[L]` is offered when `buy_life` is true. It first prints the copper-only price and the
 confirmation prompt; `Y`, `Ye` and `Yes` continue, and any other answer repaints the Plus
-menu without another message. Only after a yes are the conditions checked, in this order:
+menu without another message. The price is fixed when it is printed, so the amount the player
+confirms is the amount charged. Only after a yes are the conditions checked, in this order:
 
 1. no character: `You don't appear to have a MajorMUD character!`;
 2. nine lives: `You may not purchase any more lives.`;
-3. less carried copper than `life_copper`: `You cannot afford to purchase a life right now!`;
-4. otherwise deduct `life_copper`, add one life and print
+3. less carried copper than the price shown: `You cannot afford to purchase a life right now!`;
+4. otherwise deduct the price shown, add one life and print
    `You have purchased an additional life for your character.`
 
 Every outcome returns to the Plus menu prompt. `life_copper = 0` makes the purchase free;
@@ -144,14 +157,20 @@ Offline work is requested through `EngineOutput` variants:
 | Request | Answer |
 |---|---|
 | `DescriptionLookup` | `sysop::on_description_lookup` with an account and record, or none |
-| `DescriptionListing` | `sysop::on_description_listing` with the unapproved user-ids |
+| `DescriptionListing` | `sysop::on_description_listing` with the unapproved usernames |
+| `RegistryLoad` | `registry::on_load` with the character's registry, or none; `registry::on_load_failed` when the read fails |
 | `RegistryLookup` | `registry::on_lookup` with a character and optional registry, or none |
 | `RegistryListing` | `registry::on_listing` with the names from a starting letter |
 
 The binary reads the stored rows with any queued character write laid over them (description
 and registry writes are direct), and answers with `EngineInput::Custom`. A lookup that fails
 answers as a missing record rather than leaving a sysop waiting; a listing that fails answers
-as an empty list. `LOOK` itself never reads the store because both records are cached.
+as an empty list. A registry load that fails is not an empty registry: an editor waiting for
+it is answered with the store-read message and the cache stays unloaded, so the next read
+tries again instead of a save writing a default draft over the stored row. A load answer
+carries its request's number, so one that a newer `E` or a save has overtaken is ignored, and
+an answer that arrives after the player has left the registry menu is ignored, as a
+successful one is. `LOOK` itself never reads the store because both records are cached.
 
 ## Text and differences
 
@@ -161,9 +180,10 @@ line is dropped at parse time, as the base game drops it from the I/C/A screens.
 lines, prompts and replies live in the catalogue and prompt files. The registry card is
 committed layout, not package prose.
 
-The add-on's settings are re-read by `SYSOP RELOAD`, as the original re-read them when the
-BBS reloaded. A description edit keeps the charge its player confirmed when the editor
-opened, so a reload cannot change it under the edit.
+The add-on's settings are startup-only: `SYSOP RELOAD` re-reads the rest of the game options
+but leaves `[game.plus]` (and `game.addons`) as they were, so a change needs a restart. A
+description edit keeps the charge its player confirmed when the editor opened, so a sysop's
+approval of the pending text cannot turn a free edit into a paid one.
 The original's credits and membership-day charges are not modelled, so descriptions are free
 by default and lives cost only their copper. The approval mail is a log line and the sysop
 listing. The global `/mudreg` verb is the in-realm `MUDREG` command, and the add-on's

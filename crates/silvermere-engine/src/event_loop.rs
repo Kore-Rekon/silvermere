@@ -570,6 +570,16 @@ pub enum EngineOutput {
     DescriptionListing {
         id: SessionId,
     },
+    /// MajorMUD Plus: read the registry of a first name into the session cache, without
+    /// showing a card. Sent when a new character's name is validated, so a reroll or a
+    /// reused name starts from the row that name already has, and when an `E` needs the
+    /// row first. `seq` is the request number the answer must still match. The answer
+    /// comes back as `EngineInput::Custom` running `state::plus::registry::on_load`.
+    RegistryLoad {
+        id: SessionId,
+        name: String,
+        seq: u64,
+    },
     /// MajorMUD Plus: look up a character by first name, with its registry if it has one.
     /// The answer comes back as `EngineInput::Custom` running
     /// `state::plus::registry::on_lookup`. `command` marks the in-realm `MUDREG` command,

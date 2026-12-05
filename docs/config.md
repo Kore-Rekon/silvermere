@@ -212,7 +212,8 @@ Defaults are the values the original distribution shipped. `inactive_secs = 3600
 ### [game.plus]
 
 The MajorMUD Plus add-on's settings. They are read once at startup, like the add-on's own
-option records, so a change needs a restart. Enablement is `game.addons` containing `"all"` or
+option records, so a change needs a restart; `SYSOP RELOAD` leaves them as they were.
+Enablement is `game.addons` containing `"all"` or
 `"plus"`; there is no separate enable key. A zero copper price makes descriptions or lives
 free, not disabled: set `buy_life = false` to hide the life purchase.
 

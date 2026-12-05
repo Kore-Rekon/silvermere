@@ -140,6 +140,34 @@ fn menu(world: &mut World, id: SessionId, line: &str) {
 }
 
 fn show_own_registry(world: &mut World, id: SessionId) {
+    if world.session(id).is_some_and(|s| s.registry_loaded) {
+        open_own_registry(world, id);
+        return;
+    }
+    // A new character's registry has not been read yet (a reroll or a reused first name):
+    // read it first, then open the editor on the answer, so an empty cache cannot
+    // overwrite the row the name already has.
+    let Some(name) = world
+        .session(id)
+        .and_then(|s| s.character.as_ref().map(|c| c.firstname.clone()))
+    else {
+        // no character to key a registry by: answer the key rather than leaving the menu
+        // silent
+        registry_prompt(world, id);
+        return;
+    };
+    let Some(seq) = world.session_mut(id).map(|s| {
+        s.registry_edit_pending = true;
+        s.next_registry_load()
+    }) else {
+        return;
+    };
+    world
+        .outbox
+        .push(crate::EngineOutput::RegistryLoad { id, name, seq });
+}
+
+fn open_own_registry(world: &mut World, id: SessionId) {
     let draft = world
         .session(id)
         .and_then(|s| s.registry.clone())
@@ -150,6 +178,67 @@ fn show_own_registry(world: &mut World, id: SessionId) {
     }
     text(world, id, Msg::PlusRegistryCurrentSettings);
     display_editor(world, id);
+}
+
+/// A `RegistryLoad` answer: cache the row for the current first name, and open an editor
+/// that was waiting for it. An answer for a request a newer one, a save, a rename or a
+/// deletion has overtaken is ignored, so it cannot overwrite a fresher cache; a late answer
+/// for a name the session no longer holds is ignored too.
+pub fn on_load(world: &mut World, id: SessionId, name: &str, registry: Option<Registry>, seq: u64) {
+    let editing = {
+        let Some(s) = world.session_mut(id) else {
+            return;
+        };
+        if s.registry_load_seq != seq {
+            return;
+        }
+        if !s
+            .character
+            .as_ref()
+            .is_some_and(|c| c.firstname.eq_ignore_ascii_case(name))
+        {
+            return;
+        }
+        s.registry = registry;
+        s.registry_loaded = true;
+        std::mem::take(&mut s.registry_edit_pending)
+            && s.state == SessionState::Plus(PlusStep::RegistryMenu)
+    };
+    if editing {
+        open_own_registry(world, id);
+    }
+}
+
+/// A `RegistryLoad` the store could not answer. The cache stays as it was, so a later `E`
+/// or lookup reads again instead of treating a failed read as an empty row; an `E` that
+/// was waiting is answered and the registry prompt returns. A player who left the registry
+/// menu before the answer came is left where they are, as a successful load is, and so is
+/// one whose request a newer one has overtaken.
+pub fn on_load_failed(world: &mut World, id: SessionId, name: &str, seq: u64) {
+    let waiting = {
+        let Some(s) = world.session_mut(id) else {
+            return;
+        };
+        if s.registry_load_seq != seq {
+            return;
+        }
+        if !s
+            .character
+            .as_ref()
+            .is_some_and(|c| c.firstname.eq_ignore_ascii_case(name))
+        {
+            return;
+        }
+        std::mem::take(&mut s.registry_edit_pending)
+            && s.state == SessionState::Plus(PlusStep::RegistryMenu)
+    };
+    if waiting {
+        text(world, id, Msg::StoreReadFailed);
+        registry_prompt(world, id);
+        if let Some(s) = world.session_mut(id) {
+            s.state = SessionState::Plus(PlusStep::RegistryMenu);
+        }
+    }
 }
 
 /// The draft with every field numbered, then the choice prompt.
@@ -265,6 +354,8 @@ fn save_registry(world: &mut World, id: SessionId) {
     ));
     if let Some(s) = world.session_mut(id) {
         s.registry = Some(record);
+        s.registry_loaded = true;
+        s.invalidate_registry_load();
         s.registry_draft = None;
         s.registry_field = None;
     }
@@ -417,8 +508,20 @@ pub fn on_lookup(
     {
         return;
     }
-    // an online character answers from its live record and cached registry
-    let found = online_card(world, name).or(found);
+    // An online character answers from its live record. Its cached registry wins only when
+    // it was loaded for this name; a new character whose row has not been read yet takes
+    // the store's registry instead of shadowing it with an empty cache.
+    let found = match online_card(world, name) {
+        Some((character, cached, loaded)) => {
+            let registry = if loaded {
+                cached
+            } else {
+                found.and_then(|(_, registry)| registry).or(cached)
+            };
+            Some((character, registry))
+        }
+        None => found,
+    };
     match found {
         Some((character, registry)) => show_card(world, id, &character, registry.as_ref()),
         None => text(world, id, Msg::PlusUserNotFound),
@@ -543,13 +646,13 @@ fn leading_number(text: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-fn online_card(world: &World, name: &str) -> Option<(Character, Option<Registry>)> {
+fn online_card(world: &World, name: &str) -> Option<(Character, Option<Registry>, bool)> {
     world.sessions.values().find_map(|s| {
         let character = s.character.as_ref()?;
         character
             .firstname
             .eq_ignore_ascii_case(name)
-            .then(|| (character.clone(), s.registry.clone()))
+            .then(|| (character.clone(), s.registry.clone(), s.registry_loaded))
     })
 }
 
@@ -560,6 +663,10 @@ fn clear_online_registry(world: &mut World, name: &str) {
             .is_some_and(|c| c.firstname.eq_ignore_ascii_case(name))
         {
             s.registry = None;
+            // The row is gone, so the empty cache is the current answer, not "not loaded".
+            s.registry_loaded = true;
+            // A read that was already under way holds the row the sysop just removed.
+            s.invalidate_registry_load();
         }
     }
 }

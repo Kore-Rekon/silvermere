@@ -151,10 +151,10 @@ first name only. See [the engine note](engine/majormud-plus.md).
 |---|---|---|
 | Add-on activation codes | `game.addons` containing `"all"` or `"plus"` | licensing replaced by the existing add-on switch |
 | `SYSOPKEY` names the sysop key | the existing sysop role and `sysop_keys` | no separate key |
-| The add-on's options are re-read on a BBS reload | `SYSOP RELOAD` re-reads `[game.plus]` with the rest of the configuration | the automatic host reload becomes the sysop command |
+| The add-on's options are re-read on a BBS reload | `[game.plus]` is read at startup; `SYSOP RELOAD` leaves it as it was, so a change needs a restart | the automatic host reload is not carried |
 | The option records in the add-on's message file | ignored; `[game.plus]` owns every value | one source for configuration |
 | A description is stored and printed verbatim, ANSI included | ANSI and C0 control bytes are stripped and non-CP437 text is refused | terminal-safety |
-| The host's full-screen editor | a port-only full-screen editor on ANSI terminals of at least 80x23, with a line-by-line fallback; Ctrl-G saves, Ctrl-O or Escape aborts | the host editor is not carried |
+| The host's full-screen editor | a port-only full-screen editor on non-scrolling ANSI terminals of at least 80x23 (Mudlet and other scrolling-log clients get the line-by-line fallback); Ctrl-G saves, Ctrl-O or Escape aborts | the host editor is not carried |
 | A description costs credits, copper and membership days | credits and days are dropped; `desc_copper = 0` makes edits free, and only copper is charged if a sysop sets it | no BBS credits or memberships |
 | A life costs credits, copper and membership days | credits and days are dropped; only `life_copper` is charged (default 10000) | same; lives are therefore cheaper |
 | A pending description is mailed to `APPRUSER` | a log line and the sysop's `L` listing | no BBS mail |

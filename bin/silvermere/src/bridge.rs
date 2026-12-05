@@ -365,6 +365,9 @@ pub async fn forward_outputs(
                     EngineOutput::DescriptionListing { id } => {
                         let _ = store.send(crate::store::Job::DescriptionListing { id });
                     }
+                    EngineOutput::RegistryLoad { id, name, seq } => {
+                        let _ = store.send(crate::store::Job::RegistryLoad { id, name, seq });
+                    }
                     EngineOutput::RegistryLookup { id, name, command } => {
                         let _ = store.send(crate::store::Job::RegistryLookup { id, name, command });
                     }

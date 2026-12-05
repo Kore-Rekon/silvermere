@@ -97,6 +97,11 @@ pub enum Job {
     DescriptionListing {
         id: SessionId,
     },
+    RegistryLoad {
+        id: SessionId,
+        name: String,
+        seq: u64,
+    },
     RegistryLookup {
         id: SessionId,
         name: String,
@@ -465,7 +470,10 @@ async fn handle(
             let _ = to_engine.send(EngineInput::Custom {
                 session: Some(id),
                 run: Box::new(move |w| match game {
-                    Some(g) => w.config = *g,
+                    // The startup-only keys (`game.addons`, `[game.plus]`, the scheduler's
+                    // periods and caches) cannot change under a running game: keep the
+                    // running values, as the web's Apply now already does.
+                    Some(g) => w.config = crate::web::keep_startup_values(*g, &w.config),
                     None => tracing::warn!("SYSOP RELOAD: the configuration did not load"),
                 }),
             });
@@ -506,6 +514,23 @@ async fn handle(
                 session: Some(id),
                 run: Box::new(move |w| {
                     silvermere_engine::state::plus::sysop::on_description_listing(w, id, names);
+                }),
+            });
+        }
+        Job::RegistryLoad { id, name, seq } => {
+            // An error is not an empty row: answer the wait without opening an editor on
+            // a default draft, which a save would write over the stored registry.
+            let answer = db.registries().get(&name).await;
+            let _ = to_engine.send(EngineInput::Custom {
+                session: Some(id),
+                run: Box::new(move |w| match answer {
+                    Ok(registry) => silvermere_engine::state::plus::registry::on_load(
+                        w, id, &name, registry, seq,
+                    ),
+                    Err(e) => {
+                        tracing::error!(%e, "MajorMUD Plus registry load failed");
+                        silvermere_engine::state::plus::registry::on_load_failed(w, id, &name, seq);
+                    }
                 }),
             });
         }

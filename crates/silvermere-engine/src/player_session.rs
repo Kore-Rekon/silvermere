@@ -98,10 +98,24 @@ pub struct PlayerSession {
     /// MajorMUD Plus's description for the account, as loaded or last saved.
     pub description: Option<silvermere_types::records::Description>,
     /// The copper the player confirmed for the open description edit; 0 for a free edit.
-    /// The charge is fixed when the editor opens so a reload cannot change it under the edit.
+    /// The charge is fixed when the editor opens so a later approval cannot turn a free edit
+    /// into a paid one.
     pub desc_charge: u32,
+    /// The copper price shown for the open life purchase; the charge is fixed at the prompt,
+    /// so the amount the player confirms is the amount charged.
+    pub life_price: u32,
     /// MajorMUD Plus's registry for the character, as loaded or last saved.
     pub registry: Option<silvermere_types::records::Registry>,
+    /// Whether [`registry`](Self::registry) reflects the store for the current first name.
+    /// `false` after a reroll or a new character until `RegistryLoad` answers, so an empty
+    /// cache is not mistaken for an empty registry.
+    pub registry_loaded: bool,
+    /// An `E` is waiting for `RegistryLoad` to open the editor on the loaded row.
+    pub registry_edit_pending: bool,
+    /// The number of the latest `RegistryLoad` request. The answer carries the number it
+    /// answered, so a load a newer request or a save has overtaken is ignored rather than
+    /// overwriting the cache.
+    pub registry_load_seq: u64,
     /// The registry being edited, kept apart so Q can discard it.
     pub registry_draft: Option<silvermere_types::records::Registry>,
     /// The registry field being entered, 1..=11.
@@ -172,6 +186,19 @@ impl PlayerSession {
         self.output.push_joined_prompt(state);
     }
 
+    /// The number for a new `RegistryLoad` request: it makes every answer still in flight
+    /// stale, so only the latest request can land.
+    pub fn next_registry_load(&mut self) -> u64 {
+        self.registry_load_seq = self.registry_load_seq.wrapping_add(1);
+        self.registry_load_seq
+    }
+
+    /// Makes every `RegistryLoad` answer still in flight stale: a save, a rename or a
+    /// deletion has changed what the cache should hold.
+    pub fn invalidate_registry_load(&mut self) {
+        self.registry_load_seq = self.registry_load_seq.wrapping_add(1);
+    }
+
     /// A session that has just connected: nothing loaded, at [`SessionState::Start`].
     pub fn new(id: SessionId, caps: Caps, now: Instant) -> Self {
         Self {
@@ -180,7 +207,11 @@ impl PlayerSession {
             character: None,
             description: None,
             desc_charge: 0,
+            life_price: 0,
             registry: None,
+            registry_loaded: false,
+            registry_edit_pending: false,
+            registry_load_seq: 0,
             registry_draft: None,
             registry_field: None,
             registry_listing: None,
@@ -225,7 +256,11 @@ impl PlayerSession {
         self.character = None;
         self.description = None;
         self.desc_charge = 0;
+        self.life_price = 0;
         self.registry = None;
+        self.registry_loaded = false;
+        self.registry_edit_pending = false;
+        self.invalidate_registry_load();
         self.registry_draft = None;
         self.registry_field = None;
         self.registry_listing = None;

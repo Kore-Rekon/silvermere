@@ -46,6 +46,9 @@ pub struct Login {
     pub description: Option<silvermere_types::records::Description>,
     /// MajorMUD Plus's registry for the character, if it has one.
     pub registry: Option<silvermere_types::records::Registry>,
+    /// Whether `registry` is the store's answer for `character`. `false` when the gate did
+    /// not read it (the add-on was off), so `None` is not mistaken for "no row".
+    pub registry_loaded: bool,
     /// The gossip key: `Perm::Gossip` (the account's `no_gossip` flag unset).
     pub may_gossip: bool,
     /// The auction key: `Perm::Auction`.
@@ -90,10 +93,11 @@ pub fn logged_in(world: &mut World, id: SessionId, login: Login) {
         world.evil_points.entry(login.account.id).or_insert(evil);
     }
     // T-075: the record the engine queued last for the account wins over the gate's
-    // read, which may have come before the store wrote it
-    let character = match world.queued_characters.remove(&login.account.id) {
-        Some(queued) => queued.record,
-        None => login.character,
+    // read, which may have come before the store wrote it. A queued record may have a
+    // different first name from the gate's read, so its registry is not loaded yet.
+    let (character, registry_loaded) = match world.queued_characters.remove(&login.account.id) {
+        Some(queued) => (queued.record, false),
+        None => (login.character, login.registry_loaded),
     };
     let short_version = world.compat.short_version.clone();
     let tournament = world.config.tournament_play;
@@ -109,7 +113,15 @@ pub fn logged_in(world: &mut World, id: SessionId, login: Login) {
     s.account = Some(login.account);
     s.character = character.map(|c| *c);
     s.description = login.description;
-    s.registry = login.registry;
+    // The gate read the registry with the character (unless the add-on was off), so then
+    // `None` means "no row", not "not loaded". Without that read, or with a queued record
+    // that may have another first name, the cache waits for `RegistryLoad`.
+    s.registry = if registry_loaded {
+        login.registry
+    } else {
+        None
+    };
+    s.registry_loaded = registry_loaded;
     // A stored row is a finished character (T-023: `save_player` writes only those).
     s.created = s.character.is_some();
     s.ust

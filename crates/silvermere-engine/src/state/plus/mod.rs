@@ -254,11 +254,19 @@ fn description_confirm(world: &mut World, id: SessionId, line: &str) {
     }
 }
 
-/// The price and confirmation for an additional life.
+/// The price and confirmation for an additional life. The price is fixed here, so the amount
+/// shown is the amount charged.
 fn start_life(world: &mut World, id: SessionId) {
-    let copper = i64::from(world.config.plus.life_copper);
-    push(world, id, Msg::PlusLifeConfirm { copper });
+    let price = world.config.plus.life_copper;
+    push(
+        world,
+        id,
+        Msg::PlusLifeConfirm {
+            copper: i64::from(price),
+        },
+    );
     if let Some(s) = world.session_mut(id) {
+        s.life_price = price;
         s.state = SessionState::Plus(PlusStep::LifeConfirm);
     }
 }
@@ -267,6 +275,9 @@ fn life_confirm(world: &mut World, id: SessionId, line: &str) {
     if is_yes(line) {
         purchase_life(world, id);
     } else {
+        if let Some(s) = world.session_mut(id) {
+            s.life_price = 0;
+        }
         open(world, id);
     }
 }
@@ -280,7 +291,7 @@ enum LifePurchase {
 
 /// The stock order: no character, the life cap, then the copper, and only after a yes.
 fn purchase_life(world: &mut World, id: SessionId) {
-    let price = world.config.plus.life_copper;
+    let price = world.session(id).map_or(0, |s| s.life_price);
     let outcome = match world.session_mut(id).and_then(|s| s.character.as_mut()) {
         None => LifePurchase::NoCharacter,
         Some(c) if c.lives >= crate::player::MAXLIVES => LifePurchase::AtCap,

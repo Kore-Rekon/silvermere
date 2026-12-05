@@ -111,8 +111,10 @@ async fn new_account_reaches_the_module_menu() {
     r.stop().await.unwrap();
 }
 
-// The Plus menu over a socket: `*` opens it, `L` shows the copper price, and `Y` buys a
-// life. The save reaches the stored character with the copper deducted and one more life.
+// The life purchase as docs/engine/majormud-plus.md ("Buying a life") records it from the
+// add-on's shipped option records: `*` opens the menu, `L` shows the copper price, and `Y`
+// buys a life. The save reaches the stored character with the copper deducted and one more
+// life.
 #[tokio::test]
 async fn plus_menu_buys_a_life_over_a_socket() {
     let (_t, url) = common::seeded(&[]).await;
