@@ -54,6 +54,7 @@ async fn seed_aldric(url: &str) {
         (c.str, c.intel, c.wil, c.agi, c.hea, c.cha) = (50, 50, 50, 50, 50, 50);
         (c.basstr, c.basint, c.baswil, c.basagi, c.bashea, c.bascha) = (50, 50, 50, 50, 50, 50);
         c.hpbonus = 10;
+        c.coins.copper = 50_000;
         c.settings |= silvermere_types::flags::PlayerSettings::VALIDATED;
         db.characters().insert(account.id, &c).await.unwrap();
         db.close().await;
@@ -108,6 +109,59 @@ async fn new_account_reaches_the_module_menu() {
         client.until(next, WAIT).await.unwrap();
     }
     r.stop().await.unwrap();
+}
+
+// The Plus menu over a socket: `*` opens it, `L` shows the copper price, and `Y` buys a
+// life. The save reaches the stored character with the copper deducted and one more life.
+#[tokio::test]
+async fn plus_menu_buys_a_life_over_a_socket() {
+    let (_t, url) = common::seeded(&[]).await;
+    seed_aldric(&url).await;
+    let r = server(url.clone()).await;
+    let mut client = TelnetClient::connect(r.telnet_addr).await.unwrap();
+    client.until("Username:", WAIT).await.unwrap();
+    client.send_line("Aldric").await.unwrap();
+    client.until("Password:", WAIT).await.unwrap();
+    client.send_line("aldric1").await.unwrap();
+    client
+        .until(r"Make your selection \(X to exit\):", WAIT)
+        .await
+        .unwrap();
+    client.send_line("M").await.unwrap();
+    client.until(r"\[MAJORMUD\]:", WAIT).await.unwrap();
+
+    client.send_line("*").await.unwrap();
+    let plus = client.until(r"\[MUDENT\]:", WAIT).await.unwrap();
+    assert!(plus.plain.contains("MajorMUD Plus"));
+    assert!(plus.plain.contains("Purchase an additional Life"));
+
+    client.send_line("L").await.unwrap();
+    let price = client
+        .until("Are you sure that you wish to continue?", WAIT)
+        .await
+        .unwrap();
+    assert!(price.plain.contains("This will cost you"));
+    assert!(price.plain.contains("10000"));
+
+    client.send_line("Y").await.unwrap();
+    let bought = client.until(r"\[MUDENT\]:", WAIT).await.unwrap();
+    assert!(
+        bought
+            .plain
+            .contains("You have purchased an additional life for your character.")
+    );
+    r.stop().await.unwrap();
+
+    let db = Db::connect_and_migrate(&url).await.unwrap();
+    let row = db
+        .characters()
+        .by_first_name("Aldric")
+        .await
+        .unwrap()
+        .expect("the stored character");
+    assert_eq!(row.character.lives, 1);
+    assert_eq!(row.character.coins.copper, 40_000);
+    db.close().await;
 }
 
 // No character yet: a socket signup creates one, the name check is answered from the

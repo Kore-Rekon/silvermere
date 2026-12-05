@@ -6,6 +6,7 @@ original 1.11p. This page lists what is different. Anything not listed is meant 
 - [Deleted](#deleted)
 - [Product decisions](#product-decisions)
 - [Changed on purpose](#changed-on-purpose)
+- [MajorMUD Plus](#majormud-plus)
 - [Kept exact](#kept-exact)
 - [Not the same numbers](#not-the-same-numbers)
 - [Sysop commands and menu (T-055)](#sysop-commands-and-menu-t-055)
@@ -136,6 +137,31 @@ Stated here so they are not read as differences from a stock install.
 - **MAP sends a `%` as it stands.** The original passed each line of a room's map file to `prf` as its
   format string, so a `%` in the file was read as a format. silvermere sends the
   line literally; no stock map file has a `%` ([info code](../crates/silvermere-engine/src/commands/info.rs)).
+
+## MajorMUD Plus
+
+The add-on's runtime is native; its long screens stay the add-on's own text. With the package
+file installed they are loaded as an optional fifth message file. Only the short lines,
+prompts and replies are committed. Everything not listed here follows the add-on, including
+its stock quirks: an empty description save still charges, a failed payment redraws the
+attempted text under the warning, `A` always answers `Done.`, and a registry lookup is by
+first name only. See [the engine note](engine/majormud-plus.md).
+
+| Original | silvermere | Why |
+|---|---|---|
+| Add-on activation codes | `game.addons` containing `"all"` or `"plus"` | licensing replaced by the existing add-on switch |
+| `SYSOPKEY` names the sysop key | the existing sysop role and `sysop_keys` | no separate key |
+| The add-on's options are re-read on a BBS reload | `SYSOP RELOAD` re-reads `[game.plus]` with the rest of the configuration | the automatic host reload becomes the sysop command |
+| The option records in the add-on's message file | ignored; `[game.plus]` owns every value | one source for configuration |
+| A description is stored and printed verbatim, ANSI included | ANSI and C0 control bytes are stripped and non-CP437 text is refused | terminal-safety |
+| The host's full-screen editor | a port-only full-screen editor on ANSI terminals of at least 80x23, with a line-by-line fallback; Ctrl-G saves, Ctrl-O or Escape aborts | the host editor is not carried |
+| A description costs credits, copper and membership days | credits and days are dropped; `desc_copper = 0` makes edits free, and only copper is charged if a sysop sets it | no BBS credits or memberships |
+| A life costs credits, copper and membership days | credits and days are dropped; only `life_copper` is charged (default 10000) | same; lives are therefore cheaper |
+| A pending description is mailed to `APPRUSER` | a log line and the sysop's `L` listing | no BBS mail |
+| The global `/mudreg` BBS verb | the in-realm `MUDREG` command | there are no BBS-global commands |
+| The registry card is an editable message-file template | the card is committed layout; the ten labels, prompts and value colour come from `[game.plus]` and are printed verbatim | the catalogue has no column widths; the labels remain sysop-editable |
+| The description, sysop and registry screens are message-file text | the optional `WCCMMPLS.MSG` supplies them; a placeholder shows without it, and the information screen's copyright line is dropped | the same policy as the base I/C/A screens |
+| The add-on's offline utilities: action editor, database merge, contest tools, registry/description clearing | not carried | this is the runtime add-on only |
 
 ## Kept exact
 

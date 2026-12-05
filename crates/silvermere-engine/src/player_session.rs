@@ -97,6 +97,9 @@ pub struct PlayerSession {
     pub character: Option<Character>,
     /// MajorMUD Plus's description for the account, as loaded or last saved.
     pub description: Option<silvermere_types::records::Description>,
+    /// The copper the player confirmed for the open description edit; 0 for a free edit.
+    /// The charge is fixed when the editor opens so a reload cannot change it under the edit.
+    pub desc_charge: u32,
     /// MajorMUD Plus's registry for the character, as loaded or last saved.
     pub registry: Option<silvermere_types::records::Registry>,
     /// The registry being edited, kept apart so Q can discard it.
@@ -176,6 +179,7 @@ impl PlayerSession {
             account: None,
             character: None,
             description: None,
+            desc_charge: 0,
             registry: None,
             registry_draft: None,
             registry_field: None,
@@ -220,6 +224,7 @@ impl PlayerSession {
     pub fn reset_for_logon(&mut self) {
         self.character = None;
         self.description = None;
+        self.desc_charge = 0;
         self.registry = None;
         self.registry_draft = None;
         self.registry_field = None;

@@ -146,6 +146,9 @@ fn main_menu(world: &mut World, id: SessionId, line: &str) {
 
 /// The description menu with the stored text.
 pub fn enter_desc_menu(world: &mut World, id: SessionId) {
+    if let Some(s) = world.session_mut(id) {
+        s.desc_charge = 0;
+    }
     let desc = world.session(id).and_then(|s| s.description.clone());
     show_desc_text(
         world,
@@ -199,14 +202,22 @@ fn description_menu(world: &mut World, id: SessionId, line: &str) {
         Some('D') => {
             let plus = world.config.plus.clone();
             let desc = world.session(id).and_then(|s| s.description.clone());
-            let charge = plus.desc_copper != 0
-                && (desc.is_none() || desc.as_ref().is_some_and(|d| d.approved));
-            if charge {
+            // the same rule the save applies: a pending text under approval was already paid
+            let free = plus.need_approval && desc.as_ref().is_some_and(|d| !d.approved);
+            let charge = if plus.desc_copper != 0 && !free {
+                plus.desc_copper
+            } else {
+                0
+            };
+            if let Some(s) = world.session_mut(id) {
+                s.desc_charge = charge;
+            }
+            if charge != 0 {
                 push(
                     world,
                     id,
                     Msg::PlusDescCostConfirm {
-                        copper: i64::from(plus.desc_copper),
+                        copper: i64::from(charge),
                     },
                 );
                 if let Some(s) = world.session_mut(id) {
@@ -345,12 +356,9 @@ pub fn save_description(world: &mut World, id: SessionId, raw: &str) {
     else {
         return;
     };
-    let current = world.session(id).and_then(|s| s.description.clone());
-    // a still-unapproved text under approval was paid for on its first save
-    let already_paid = plus.need_approval && current.as_ref().is_some_and(|d| !d.approved);
-    let charge = plus.desc_copper != 0 && !already_paid;
-    if charge {
-        let cost = plus.desc_copper;
+    // the charge was fixed and confirmed when the editor opened
+    let cost = world.session(id).map_or(0, |s| s.desc_charge);
+    if cost != 0 {
         let paid = world
             .session_mut(id)
             .and_then(|s| s.character.as_mut())
@@ -363,6 +371,9 @@ pub fn save_description(world: &mut World, id: SessionId, raw: &str) {
                 }
             });
         if !paid {
+            if let Some(s) = world.session_mut(id) {
+                s.desc_charge = 0;
+            }
             push(world, id, Msg::PlusDescNoCopper);
             show_desc_text(world, id, Some(display_text(&text)), false);
             return;

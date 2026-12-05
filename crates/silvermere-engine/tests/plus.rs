@@ -138,6 +138,18 @@ impl Harness {
             .collect()
     }
 
+    fn bytes_since(&self, mark: usize) -> Vec<u8> {
+        self.log[mark..]
+            .iter()
+            .filter_map(|o| match o {
+                EngineOutput::Write { id, bytes } if *id == self.id => Some(bytes.as_slice()),
+                _ => None,
+            })
+            .flatten()
+            .copied()
+            .collect()
+    }
+
     fn state(&self) -> Option<SessionState> {
         self.engine.world.session(self.id).map(|s| s.state)
     }
@@ -869,7 +881,8 @@ fn an_empty_listing_reports_none_and_returns_to_the_menu() {
 
 #[test]
 fn an_unapproved_text_is_free_only_while_approval_is_required() {
-    // with approval off, the free re-edit no longer applies and the save charges
+    // with approval off, the free re-edit no longer applies and the save charges, so the
+    // confirmation is shown first
     let mut h = Harness::new(|w| {
         w.config.plus.need_approval = false;
         w.config.plus.desc_copper = 100;
@@ -880,11 +893,42 @@ fn an_unapproved_text_is_free_only_while_approval_is_required() {
     h.line("*");
     h.line("D");
     h.line("D");
+    assert!(h.text().contains("This will cost you"));
+    assert_eq!(
+        h.state(),
+        Some(SessionState::Plus(PlusStep::DescriptionConfirm))
+    );
+    h.line("Y");
     h.line("New words.");
     h.line(".");
     assert_eq!(h.copper(), before - 100);
     assert_eq!(h.description().unwrap().text, "New words.");
     assert!(h.description().unwrap().approved);
+}
+
+// A free edit stays free if the sysop approves the pending row while the editor is open; the
+// charge was fixed when the editor opened, so the save does not turn it into a silent debit.
+#[test]
+fn approving_during_an_edit_does_not_charge_it() {
+    let mut h = Harness::new(|w| {
+        w.config.plus.need_approval = true;
+        w.config.plus.desc_copper = 100;
+        w.config.plus.desclen = 2;
+    });
+    h.set_description("Old pending words.", false);
+    let before = h.copper();
+    h.line("*");
+    h.line("D");
+    h.line("D");
+    assert_eq!(
+        h.state(),
+        Some(SessionState::Plus(PlusStep::DescriptionEditor))
+    );
+    h.set_description("Old pending words.", true);
+    h.line("New words.");
+    h.line(".");
+    assert_eq!(h.copper(), before);
+    assert_eq!(h.description().unwrap().text, "New words.");
 }
 
 #[test]
@@ -1037,6 +1081,8 @@ fn an_invalid_registry_field_waits_for_the_next_screen() {
     assert!(h.text_since(mark).contains("Invalid Entry!"));
 }
 
+// The shipped registry card, read from the add-on's message file and recorded in
+// docs/engine/majormud-plus.md ("Registries"); there is no stock capture of it.
 #[test]
 fn the_registry_card_shows_the_character_and_the_stored_fields() {
     let mut h = Harness::new(|w| {
@@ -1078,6 +1124,7 @@ fn the_registry_card_shows_the_character_and_the_stored_fields() {
         )
     });
     let out = h.text_since(mark);
+    insta::assert_snapshot!("registry_card", common::redact(&escape(out.as_bytes())));
     assert!(out.contains("Human          "));
     assert!(out.contains("Male           "));
     assert!(out.contains("brown          "));
@@ -1176,6 +1223,34 @@ fn the_registry_search_starts_at_a_and_lists_one_name_per_cycle() {
     );
 }
 
+// A running registry listing stopped before its first name reports a count, not the
+// empty-read line (docs/engine/majormud-plus.md, "Registries").
+#[test]
+fn stopping_a_registry_listing_before_the_first_name_still_counts() {
+    let mut h = Harness::new(|_| {});
+    h.line("*");
+    h.line("R");
+    h.line("S");
+    h.line("");
+    let id = h.id;
+    h.custom(move |w| {
+        silvermere_engine::state::plus::registry::on_listing(
+            w,
+            id,
+            vec!["Lars".into(), "Mia".into()],
+        )
+    });
+    let mark = h.mark();
+    h.line("");
+    let out = h.text_since(mark);
+    assert!(out.contains("0 registry entries found."), "{out:?}");
+    assert!(!out.contains("No registry entries found!"), "{out:?}");
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryMenu)));
+}
+
+// The add-on's empty-search answer as recorded in docs/engine/majormud-plus.md
+// ("Registries"): the no-record answer goes out and the next line, the stock listing's stop
+// line, answers it again.
 #[test]
 fn an_empty_registry_search_answers_twice() {
     let mut h = Harness::new(|_| {});
@@ -1280,9 +1355,77 @@ fn the_mudreg_command_asks_for_the_card_only_with_the_add_on() {
     );
 }
 
-// The add-on's life purchase as the plan's behaviour spec records it: the price screen
-// first, then the checks on a yes. Input dispatch was blocked in the in-game pass, so this
-// is source-read rather than a capture.
+fn escape(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .flat_map(|&b| std::ascii::escape_default(b))
+        .map(char::from)
+        .collect()
+}
+
+// The long screens are the package placeholders here, so the pins hold the menu layout and
+// the short lines without committing the add-on's prose.
+#[test]
+fn the_plus_screens_are_pinned() {
+    let mut h = Harness::sysop(|w| {
+        w.config.plus.desc_copper = 250;
+        w.config.plus.desclen = 2;
+    });
+    let mut out = String::new();
+    let mut add = |name: &str, h: &Harness, mark: usize| {
+        out.push_str(&format!(
+            "{name}:\n{}|\n",
+            common::redact(&escape(&h.bytes_since(mark)))
+        ));
+    };
+
+    let mark = h.mark();
+    h.line("*");
+    add("main_menu", &h, mark);
+
+    let mark = h.mark();
+    h.line("D");
+    add("description_menu", &h, mark);
+
+    let mark = h.mark();
+    h.line("D");
+    add("description_cost", &h, mark);
+
+    h.line("N");
+    let mark = h.mark();
+    h.line("A");
+    add("description_about", &h, mark);
+
+    h.line("X");
+    let mark = h.mark();
+    h.line("I");
+    add("information", &h, mark);
+
+    let mark = h.mark();
+    h.line("S");
+    add("sysop_menu", &h, mark);
+
+    h.line("X");
+    let mark = h.mark();
+    h.line("R");
+    add("registry_menu", &h, mark);
+
+    let mark = h.mark();
+    h.line("E");
+    add("registry_editor", &h, mark);
+
+    h.line("Q");
+    h.line("X");
+    let mark = h.mark();
+    h.line("L");
+    add("life_confirm", &h, mark);
+
+    insta::assert_snapshot!("screens", out);
+}
+
+// The add-on's life purchase as recorded in docs/engine/majormud-plus.md ("Buying a life"):
+// the price screen first, then the checks on a yes; read from the shipped option records,
+// not a capture.
 #[test]
 fn buying_a_life_charges_copper_and_adds_one() {
     let mut h = Harness::new(|_| {});

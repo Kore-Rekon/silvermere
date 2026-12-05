@@ -381,23 +381,20 @@ pub fn on_tick(world: &mut World) {
     }
 }
 
-/// Ends a listing, printing the count and the registry prompt.
+/// Ends a listing, printing the count and the registry prompt. A `Listing` exists only for a
+/// non-empty answer, so even zeros shown is a count, not "No registry entries found!".
 pub fn finish_listing(world: &mut World, id: SessionId) {
     let shown = world
         .session_mut(id)
         .and_then(|s| s.registry_listing.take())
         .map_or(0, |l| l.shown);
-    if shown == 0 {
-        text(world, id, Msg::PlusNoRegistries);
-    } else {
-        text(
-            world,
-            id,
-            Msg::PlusRegistriesFound {
-                count: i64::try_from(shown).unwrap_or(i64::MAX),
-            },
-        );
-    }
+    text(
+        world,
+        id,
+        Msg::PlusRegistriesFound {
+            count: i64::try_from(shown).unwrap_or(i64::MAX),
+        },
+    );
     registry_prompt(world, id);
     if let Some(s) = world.session_mut(id) {
         s.registry_empty_reported = false;

@@ -268,23 +268,21 @@ pub fn on_tick(world: &mut World) {
     }
 }
 
-/// Ends a listing, printing the count and the sysop menu prompt.
+/// Ends a listing, printing the count and the sysop menu prompt. A `Listing` exists only for
+/// a non-empty answer, so even zeros shown (stopped before the first tick) is a count, not
+/// "No descriptions found!".
 pub fn finish_listing(world: &mut World, id: SessionId) {
     let shown = world
         .session_mut(id)
         .and_then(|s| s.plus_listing.take())
         .map_or(0, |l| l.shown);
-    if shown == 0 {
-        text(world, id, Msg::PlusNoDescriptions);
-    } else {
-        text(
-            world,
-            id,
-            Msg::PlusDescriptionsFound {
-                count: i64::try_from(shown).unwrap_or(i64::MAX),
-            },
-        );
-    }
+    text(
+        world,
+        id,
+        Msg::PlusDescriptionsFound {
+            count: i64::try_from(shown).unwrap_or(i64::MAX),
+        },
+    );
     prompt(world, id);
     if let Some(s) = world.session_mut(id) {
         s.state = SessionState::Plus(PlusStep::SysopMenu);

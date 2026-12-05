@@ -495,17 +495,8 @@ async fn handle(
             });
         }
         Job::DescriptionListing { id } => {
-            let names = match db.descriptions().unapproved().await {
-                Ok(rows) => {
-                    let accounts = db.accounts().all().await.unwrap_or_default();
-                    let usernames: HashMap<AccountId, String> = accounts
-                        .into_iter()
-                        .map(|a| (a.id, a.account.username))
-                        .collect();
-                    rows.into_iter()
-                        .filter_map(|(account, _)| usernames.get(&account).cloned())
-                        .collect()
-                }
+            let names = match db.descriptions().unapproved_usernames().await {
+                Ok(names) => names,
                 Err(e) => {
                     tracing::error!(%e, "MajorMUD Plus description listing failed");
                     Vec::new()
@@ -519,7 +510,7 @@ async fn handle(
             });
         }
         Job::RegistryLookup { id, name, command } => {
-            let found = match db.characters().by_first_name(&name).await {
+            let found = match by_first_name(db, persist, &name).await {
                 Ok(Some(row)) => match db.registries().get(&row.character.firstname).await {
                     Ok(registry) => Some((row.character, registry)),
                     Err(e) => {

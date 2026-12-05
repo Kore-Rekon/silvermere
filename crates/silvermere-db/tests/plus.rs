@@ -38,10 +38,15 @@ async fn descriptions_round_trip_and_follow_their_account() {
             .collect::<Vec<_>>(),
         vec![(mia, text.text.clone())]
     );
+    assert_eq!(
+        d.unapproved_usernames().await.unwrap(),
+        vec!["Mia".to_string()]
+    );
 
     assert!(d.delete(mia).await.unwrap());
     assert!(!d.delete(mia).await.unwrap());
     assert!(d.get(mia).await.unwrap().is_none());
+    assert!(d.unapproved_usernames().await.unwrap().is_empty());
 
     // the account's description goes with it
     db.accounts().delete(lars).await.unwrap();
