@@ -75,6 +75,7 @@ pub fn on_line(world: &mut World, input: Input<'_>) -> Outcome {
         PlusStep::MainMenu => main_menu(world, id, input.line),
         PlusStep::DescriptionMenu => description_menu(world, id, input.line),
         PlusStep::DescriptionConfirm => description_confirm(world, id, input.line),
+        PlusStep::LifeConfirm => life_confirm(world, id, input.line),
         PlusStep::DescriptionEditor => return editor::on_line(world, input),
         PlusStep::SysopMenu
         | PlusStep::SysopView
@@ -128,7 +129,14 @@ fn main_menu(world: &mut World, id: SessionId, line: &str) {
                 open(world, id);
             }
         }
-        Some('L') => open(world, id),
+        Some('L') => {
+            if world.config.plus.buy_life {
+                start_life(world, id);
+            } else {
+                push(world, id, Msg::PlusInvalidEntry);
+                push_prompt_text(world, id, "plus_menu_prompt");
+            }
+        }
         Some(_) => {
             push(world, id, Msg::PlusInvalidEntry);
             push_prompt_text(world, id, "plus_menu_prompt");
@@ -217,17 +225,71 @@ fn description_menu(world: &mut World, id: SessionId, line: &str) {
     }
 }
 
-fn description_confirm(world: &mut World, id: SessionId, line: &str) {
+/// A case-insensitive word prefix of `yes`: `Y`, `Ye` and `Yes` all continue.
+fn is_yes(line: &str) -> bool {
     let word = line
         .split_whitespace()
         .next()
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !word.is_empty() && "yes".starts_with(&word) {
+    !word.is_empty() && "yes".starts_with(&word)
+}
+
+fn description_confirm(world: &mut World, id: SessionId, line: &str) {
+    if is_yes(line) {
         open_editor(world, id);
     } else {
         enter_desc_menu(world, id);
     }
+}
+
+/// The price and confirmation for an additional life.
+fn start_life(world: &mut World, id: SessionId) {
+    let copper = i64::from(world.config.plus.life_copper);
+    push(world, id, Msg::PlusLifeConfirm { copper });
+    if let Some(s) = world.session_mut(id) {
+        s.state = SessionState::Plus(PlusStep::LifeConfirm);
+    }
+}
+
+fn life_confirm(world: &mut World, id: SessionId, line: &str) {
+    if is_yes(line) {
+        purchase_life(world, id);
+    } else {
+        open(world, id);
+    }
+}
+
+enum LifePurchase {
+    NoCharacter,
+    AtCap,
+    NoCopper,
+    Bought,
+}
+
+/// The stock order: no character, the life cap, then the copper, and only after a yes.
+fn purchase_life(world: &mut World, id: SessionId) {
+    let price = world.config.plus.life_copper;
+    let outcome = match world.session_mut(id).and_then(|s| s.character.as_mut()) {
+        None => LifePurchase::NoCharacter,
+        Some(c) if c.lives >= crate::player::MAXLIVES => LifePurchase::AtCap,
+        Some(c) if c.coins.copper < price => LifePurchase::NoCopper,
+        Some(c) => {
+            c.coins.copper -= price;
+            c.lives += 1;
+            LifePurchase::Bought
+        }
+    };
+    match outcome {
+        LifePurchase::NoCharacter => push(world, id, Msg::PlusLifeNoCharacter),
+        LifePurchase::AtCap => push(world, id, Msg::PlusLifeNoMore),
+        LifePurchase::NoCopper => push(world, id, Msg::PlusLifeNoCopper),
+        LifePurchase::Bought => {
+            push(world, id, Msg::PlusLifeSuccess);
+            crate::player::save::save_at(world, id, crate::player::save::SavePoint::AddonWealth);
+        }
+    }
+    open(world, id);
 }
 
 fn open_editor(world: &mut World, id: SessionId) {

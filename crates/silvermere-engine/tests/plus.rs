@@ -363,6 +363,47 @@ impl Harness {
             .map_or(0, |c| c.coins.copper)
     }
 
+    fn lives(&self) -> i16 {
+        self.engine
+            .world
+            .session(self.id)
+            .and_then(|s| s.character.as_ref())
+            .map_or(0, |c| c.lives)
+    }
+
+    fn set_lives(&mut self, lives: i16) {
+        if let Some(c) = self
+            .engine
+            .world
+            .session_mut(self.id)
+            .unwrap()
+            .character
+            .as_mut()
+        {
+            c.lives = lives;
+        }
+    }
+
+    fn set_copper(&mut self, copper: u32) {
+        if let Some(c) = self
+            .engine
+            .world
+            .session_mut(self.id)
+            .unwrap()
+            .character
+            .as_mut()
+        {
+            c.coins.copper = copper;
+        }
+    }
+
+    fn saved_characters(&self) -> usize {
+        self.log
+            .iter()
+            .filter(|o| matches!(o, EngineOutput::Persist(PersistRequest::Character { .. })))
+            .count()
+    }
+
     fn set_description(&mut self, text: &str, approved: bool) {
         self.engine.world.session_mut(self.id).unwrap().description =
             Some(silvermere_types::records::Description {
@@ -1237,4 +1278,170 @@ fn the_mudreg_command_asks_for_the_card_only_with_the_add_on() {
             .iter()
             .any(|o| matches!(o, EngineOutput::RegistryLookup { .. }))
     );
+}
+
+// The add-on's life purchase as the plan's behaviour spec records it: the price screen
+// first, then the checks on a yes. Input dispatch was blocked in the in-game pass, so this
+// is source-read rather than a capture.
+#[test]
+fn buying_a_life_charges_copper_and_adds_one() {
+    let mut h = Harness::new(|_| {});
+    h.set_lives(3);
+    if let Some(c) = h.engine.world.session_mut(h.id).unwrap().character.as_mut() {
+        c.settings
+            .insert(silvermere_types::flags::PlayerSettings::VALIDATED);
+    }
+    h.line("*");
+    let mark = h.mark();
+    h.line("L");
+    let out = h.text_since(mark);
+    assert!(out.contains("This will cost you"));
+    assert!(out.contains("10000"));
+    assert!(out.contains("Are you sure that you wish to continue?"));
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::LifeConfirm)));
+
+    let saves = h.saved_characters();
+    let mark = h.mark();
+    h.line("Y");
+    assert!(
+        h.text_since(mark)
+            .contains("You have purchased an additional life for your character.")
+    );
+    assert_eq!(h.lives(), 4);
+    assert_eq!(h.copper(), 40_000);
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::MainMenu)));
+    assert!(h.saved_characters() > saves);
+}
+
+#[test]
+fn a_purchase_is_refused_at_nine_lives() {
+    let mut h = Harness::new(|_| {});
+    h.set_lives(9);
+    h.line("*");
+    h.line("L");
+    let mark = h.mark();
+    h.line("Y");
+    let out = h.text_since(mark);
+    assert!(out.contains("You may not purchase any more lives."));
+    assert_eq!(h.lives(), 9);
+    assert_eq!(h.copper(), 50_000);
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::MainMenu)));
+}
+
+#[test]
+fn a_purchase_is_refused_without_enough_copper() {
+    let mut h = Harness::new(|_| {});
+    h.set_lives(4);
+    h.set_copper(9_999);
+    h.line("*");
+    h.line("L");
+    let mark = h.mark();
+    h.line("Y");
+    let out = h.text_since(mark);
+    assert!(out.contains("You cannot afford to purchase a life right now!"));
+    assert_eq!(h.lives(), 4);
+    assert_eq!(h.copper(), 9_999);
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::MainMenu)));
+}
+
+#[test]
+fn a_purchase_without_a_character_is_refused_after_the_price() {
+    let mut h = Harness::new(|_| {});
+    h.engine.world.session_mut(h.id).unwrap().character = None;
+    h.line("*");
+    let mark = h.mark();
+    h.line("L");
+    assert!(
+        h.text_since(mark)
+            .contains("Are you sure that you wish to continue?")
+    );
+    let saves = h.saved_characters();
+    let mark = h.mark();
+    h.line("Y");
+    assert!(
+        h.text_since(mark)
+            .contains("You don't appear to have a MajorMUD character!")
+    );
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::MainMenu)));
+    assert_eq!(h.saved_characters(), saves);
+}
+
+#[test]
+fn answering_no_returns_to_the_menu_and_buys_nothing() {
+    let mut h = Harness::new(|_| {});
+    h.set_lives(3);
+    h.line("*");
+    h.line("L");
+    let mark = h.mark();
+    h.line("N");
+    let out = h.text_since(mark);
+    assert!(!out.contains("You have purchased an additional life"));
+    assert!(!out.contains("You may not purchase any more lives."));
+    assert!(!out.contains("You cannot afford to purchase a life right now!"));
+    assert_eq!(h.lives(), 3);
+    assert_eq!(h.copper(), 50_000);
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::MainMenu)));
+}
+
+#[test]
+fn the_checks_come_after_the_confirmation() {
+    let mut h = Harness::new(|_| {});
+    h.set_lives(9);
+    h.set_copper(0);
+    h.line("*");
+    let mark = h.mark();
+    h.line("L");
+    let out = h.text_since(mark);
+    assert!(out.contains("Are you sure that you wish to continue?"));
+    assert!(!out.contains("You may not purchase any more lives."));
+    assert!(!out.contains("You cannot afford to purchase a life right now!"));
+
+    let mark = h.mark();
+    h.line("Y");
+    let out = h.text_since(mark);
+    assert!(out.contains("You may not purchase any more lives."));
+    assert!(!out.contains("You cannot afford to purchase a life right now!"));
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::MainMenu)));
+}
+
+#[test]
+fn y_ye_and_yes_all_buy() {
+    let mut h = Harness::new(|_| {});
+    h.set_lives(0);
+    h.line("*");
+    for answer in ["Y", "Ye", "Yes"] {
+        h.line("L");
+        h.line(answer);
+        assert!(
+            h.text_since(0)
+                .contains("You have purchased an additional life")
+        );
+    }
+    assert_eq!(h.lives(), 3);
+    assert_eq!(h.copper(), 20_000);
+}
+
+#[test]
+fn a_zero_price_is_a_free_life() {
+    let mut h = Harness::new(|w| w.config.plus.life_copper = 0);
+    h.set_lives(8);
+    h.set_copper(0);
+    h.line("*");
+    let mark = h.mark();
+    h.line("L");
+    assert!(h.text_since(mark).contains("0"));
+    h.line("Y");
+    assert_eq!(h.lives(), 9);
+    assert_eq!(h.copper(), 0);
+}
+
+#[test]
+fn the_life_option_and_command_are_off_without_buy_life() {
+    let mut h = Harness::new(|w| w.config.plus.buy_life = false);
+    h.line("*");
+    assert!(!h.text_since(0).contains("Purchase an additional Life"));
+    let mark = h.mark();
+    h.line("L");
+    assert!(h.text_since(mark).contains("Invalid Entry!"));
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::MainMenu)));
 }
