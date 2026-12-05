@@ -130,6 +130,7 @@ impl Harness {
                 profile,
                 evil_points,
                 description: None,
+                registry: None,
                 may_gossip: true,
                 may_auction: true,
                 sysop_keys: silvermere_engine::commands::sysop::Keys::empty(),

@@ -567,6 +567,10 @@ async fn login_for(db: &Db, account: Account) -> anyhow::Result<Login> {
         descriptions.get(account.id),
     )?;
     let character = character.map(|row| Box::new(row.character));
+    let registry = match character.as_deref() {
+        Some(character) => db.registries().get(&character.firstname).await?,
+        None => None,
+    };
     Ok(Login {
         account: AccountRef {
             id: account.id,
@@ -579,6 +583,7 @@ async fn login_for(db: &Db, account: Account) -> anyhow::Result<Login> {
         profile,
         evil_points,
         description,
+        registry,
         may_gossip: has_permission(&account, Perm::Gossip),
         may_auction: has_permission(&account, Perm::Auction),
         sysop_keys: sysop_keys(&account),
@@ -763,7 +768,7 @@ mod tests {
             .await
             .unwrap();
 
-        let login = login_for(&db, account).await.expect("login");
+        let login = login_for(&db, account, false).await.expect("login");
         assert!(login.character.is_some());
         assert_eq!(login.profile, Some(profile));
         assert_eq!(login.evil_points, Some(evil));
@@ -782,7 +787,7 @@ mod tests {
         db.profiles().put(id, &profile).await.unwrap();
         db.evil_points().put(id, &evil).await.unwrap();
 
-        let login = login_for(&db, account).await.expect("login");
+        let login = login_for(&db, account, false).await.expect("login");
         assert!(login.character.is_none());
         assert_eq!(login.profile, Some(profile));
         assert_eq!(login.evil_points, Some(evil));
@@ -794,7 +799,7 @@ mod tests {
         let db = t.db().clone();
         let account = an_account(&db, "aldric").await;
 
-        let login = login_for(&db, account).await.expect("login");
+        let login = login_for(&db, account, false).await.expect("login");
         assert!(login.profile.is_none());
         assert!(login.evil_points.is_none());
     }
@@ -838,7 +843,7 @@ mod tests {
             })
             .expect("opened");
 
-        let login = login_for(&db, account).await.expect("login");
+        let login = login_for(&db, account, false).await.expect("login");
         engine.handle(EngineInput::LoggedIn {
             id: session,
             login: Box::new(login),

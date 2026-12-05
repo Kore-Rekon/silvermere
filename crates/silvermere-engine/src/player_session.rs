@@ -97,6 +97,18 @@ pub struct PlayerSession {
     pub character: Option<Character>,
     /// MajorMUD Plus's description for the account, as loaded or last saved.
     pub description: Option<silvermere_types::records::Description>,
+    /// MajorMUD Plus's registry for the character, as loaded or last saved.
+    pub registry: Option<silvermere_types::records::Registry>,
+    /// The registry being edited, kept apart so Q can discard it.
+    pub registry_draft: Option<silvermere_types::records::Registry>,
+    /// The registry field being entered, 1..=11.
+    pub registry_field: Option<u8>,
+    /// A registry search listing while it runs.
+    pub registry_listing: Option<crate::state::plus::registry::Listing>,
+    /// The no-record answer went out; the next line is the one the stock listing swallows.
+    pub registry_empty_reported: bool,
+    /// A field number the editor refused waits for the next screen.
+    pub registry_refusal: bool,
     /// The character is complete and may be saved: set by `load_player` and by character
     /// creation (T-022) once the stats are spent.
     pub created: bool,
@@ -164,6 +176,12 @@ impl PlayerSession {
             account: None,
             character: None,
             description: None,
+            registry: None,
+            registry_draft: None,
+            registry_field: None,
+            registry_listing: None,
+            registry_empty_reported: false,
+            registry_refusal: false,
             created: false,
             state: SessionState::Start,
             flags: UserFlags {
@@ -202,6 +220,12 @@ impl PlayerSession {
     pub fn reset_for_logon(&mut self) {
         self.character = None;
         self.description = None;
+        self.registry = None;
+        self.registry_draft = None;
+        self.registry_field = None;
+        self.registry_listing = None;
+        self.registry_empty_reported = false;
+        self.registry_refusal = false;
         self.created = false;
         self.party = Party::default();
         self.ust.pending.clear();

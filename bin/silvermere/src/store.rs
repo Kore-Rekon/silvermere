@@ -97,6 +97,15 @@ pub enum Job {
     DescriptionListing {
         id: SessionId,
     },
+    RegistryLookup {
+        id: SessionId,
+        name: String,
+        command: bool,
+    },
+    RegistryListing {
+        id: SessionId,
+        from: char,
+    },
     GangQuery {
         id: SessionId,
         query: GangQuery,
@@ -363,6 +372,12 @@ async fn handle(
         Job::Persist(PersistRequest::DeleteDescription { account }) => {
             db.descriptions().delete(account).await?;
         }
+        Job::Persist(PersistRequest::Registry { firstname, record }) => {
+            db.registries().put(&firstname, &record).await?;
+        }
+        Job::Persist(PersistRequest::DeleteRegistry { firstname }) => {
+            db.registries().delete(&firstname).await?;
+        }
         Job::Persist(PersistRequest::EvilPoints { account, record }) => {
             persist.send(Write::EvilPoints { account, record }).await?;
         }
@@ -500,6 +515,46 @@ async fn handle(
                 session: Some(id),
                 run: Box::new(move |w| {
                     silvermere_engine::state::plus::sysop::on_description_listing(w, id, names);
+                }),
+            });
+        }
+        Job::RegistryLookup { id, name, command } => {
+            let found = match db.characters().by_first_name(&name).await {
+                Ok(Some(row)) => match db.registries().get(&row.character.firstname).await {
+                    Ok(registry) => Some((row.character, registry)),
+                    Err(e) => {
+                        tracing::error!(%e, "MajorMUD Plus registry read failed");
+                        Some((row.character, None))
+                    }
+                },
+                Ok(None) => None,
+                Err(e) => {
+                    tracing::error!(%e, "MajorMUD Plus registry name lookup failed");
+                    None
+                }
+            };
+            let _ = to_engine.send(EngineInput::Custom {
+                session: Some(id),
+                run: Box::new(move |w| {
+                    silvermere_engine::state::plus::registry::on_lookup(
+                        w, id, &name, found, command,
+                    );
+                }),
+            });
+        }
+        Job::RegistryListing { id, from } => {
+            let names = db
+                .registries()
+                .names_from(&from.to_string())
+                .await
+                .unwrap_or_else(|e| {
+                    tracing::error!(%e, "MajorMUD Plus registry listing failed");
+                    Vec::new()
+                });
+            let _ = to_engine.send(EngineInput::Custom {
+                session: Some(id),
+                run: Box::new(move |w| {
+                    silvermere_engine::state::plus::registry::on_listing(w, id, names);
                 }),
             });
         }

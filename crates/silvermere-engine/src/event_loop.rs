@@ -407,6 +407,13 @@ pub enum PersistRequest {
     DeleteDescription {
         account: silvermere_types::ids::AccountId,
     },
+    /// Save a MajorMUD Plus character registry, keyed by first name.
+    Registry {
+        firstname: String,
+        record: Box<silvermere_types::records::Registry>,
+    },
+    /// Delete a MajorMUD Plus character registry, keyed by first name.
+    DeleteRegistry { firstname: String },
     /// Save the account's kept evil points (`save_evil_points`).
     EvilPoints {
         account: silvermere_types::ids::AccountId,
@@ -562,6 +569,22 @@ pub enum EngineOutput {
     /// `state::plus::sysop::on_description_listing`.
     DescriptionListing {
         id: SessionId,
+    },
+    /// MajorMUD Plus: look up a character by first name, with its registry if it has one.
+    /// The answer comes back as `EngineInput::Custom` running
+    /// `state::plus::registry::on_lookup`. `command` marks the in-realm `MUDREG` command,
+    /// which answers with the game prompt, not the registry lookup prompt.
+    RegistryLookup {
+        id: SessionId,
+        name: String,
+        command: bool,
+    },
+    /// MajorMUD Plus: the registry names from `from` on, for the search listing. The answer
+    /// comes back as `EngineInput::Custom` running
+    /// `state::plus::registry::on_listing`.
+    RegistryListing {
+        id: SessionId,
+        from: char,
     },
     /// The sysop menu's D and H and REPORT USERS walk every stored character (T-055):
     /// `bin` flushes the writes, reads them all and answers with `EngineInput::Custom`
@@ -794,6 +817,8 @@ impl<C: Clock, R: Rng> Engine<C, R> {
                 crate::state::sysop_menu::on_tick(world);
                 // a Plus sysop's description listing, one user-id per cycle
                 crate::state::plus::sysop::on_tick(world);
+                // a Plus registry listing, one name per cycle
+                crate::state::plus::registry::on_tick(world);
                 // the store's acknowledgements waiting on logins in progress (T-088)
                 crate::player::settle_characters_written(world);
                 // the sysop's mutes and jails whose time is up

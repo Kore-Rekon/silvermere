@@ -5185,6 +5185,12 @@ note = "The sysop's description menu."
 text = "\r(MajorMUD Plus text is not installed: run `silvermere import --plus PATH`.)\r"
 note = "The character-registry menu."
 
+[messages.registry_card]
+text = "{@ANSI_RESET}\u001B[2J\r\r        {@ANSI_GREEN}Name: {@ANSI_CYAN}{first} {last}\r        {@ANSI_GREEN}Race: {@ANSI_CYAN}{race}              {@ANSI_GREEN}Title: {@ANSI_CYAN}{title}\r         {@ANSI_GREEN}Sex: {@ANSI_CYAN}{sex}                {@ANSI_GREEN}Age: {@ANSI_CYAN}{age}\r\r {@ANSI_GREEN}Hair Colour: {@ANSI_CYAN}{hair_colour}         {@ANSI_GREEN}Reputation: {@ANSI_CYAN}{reputation}\r {@ANSI_GREEN}Hair Length: {@ANSI_CYAN}{hair_length}               {@ANSI_GREEN}Gang: {@ANSI_CYAN}{gang}\r  {@ANSI_GREEN}Eye Colour: {@ANSI_CYAN}{eye_colour}\r\r"
+args = { age = "u16" }
+example = { first = "Nester", last = "TheDupe", race = "Human", title = "the Bold", sex = "Male", age = "17", hair_colour = "brown", reputation = "Neutral", hair_length = "short", gang = "Old Guard", eye_colour = "hazel" }
+note = "The shipped registry card, with the five fixed-width fields already padded or cut to 15 columns by the caller."
+
 [messages.plus_info]
 text = "\r(MajorMUD Plus text is not installed: run `silvermere import --plus PATH`.)\r"
 note = "The add-on's information screen. The installed text has its copyright line dropped."

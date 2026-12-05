@@ -15,6 +15,7 @@ use silvermere_engine::{
 };
 use silvermere_types::enums::{PlusStep, SessionState};
 use silvermere_types::ids::{AccountId, ClassNo, MapId, RaceNo, RoomId};
+use silvermere_types::records::Registry;
 
 struct Harness {
     engine: Engine<TestClock, SeededRng>,
@@ -67,6 +68,7 @@ impl Harness {
                 profile: None,
                 evil_points: None,
                 description: None,
+                registry: None,
                 may_gossip: true,
                 may_auction: true,
                 sysop_keys: silvermere_engine::commands::sysop::Keys::empty(),
@@ -368,6 +370,22 @@ impl Harness {
                 approved,
                 updated: 0,
             });
+    }
+
+    fn registry(&self) -> Option<Registry> {
+        self.engine
+            .world
+            .session(self.id)
+            .and_then(|s| s.registry.clone())
+    }
+
+    fn saved_registry(&self) -> Option<(String, Registry)> {
+        self.log.iter().rev().find_map(|o| match o {
+            EngineOutput::Persist(PersistRequest::Registry { firstname, record }) => {
+                Some((firstname.clone(), (**record).clone()))
+            }
+            _ => None,
+        })
     }
 
     fn online_target(&mut self, account: AccountId, username: &str) -> SessionId {
@@ -867,4 +885,356 @@ fn abandoning_an_approved_edit_does_not_warn() {
     assert!(!out.contains("not been approved yet"));
     assert_eq!(h.description().unwrap().text, "Old approved words.");
     assert!(h.description().unwrap().approved);
+}
+
+#[test]
+fn the_registry_editor_saves_and_discards() {
+    let mut h = Harness::new(|_| {});
+    h.line("*");
+    h.line("R");
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryMenu)));
+    assert!(h.text().contains("MUDREG"));
+    let mark = h.mark();
+    h.line("");
+    assert!(h.text_since(mark).contains("MUDREG"));
+
+    h.line("E");
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryEdit)));
+    let out = h.text_since(mark);
+    assert!(out.contains("Current registry settings:"));
+    assert!(out.contains("Default based on time played"));
+    assert!(out.contains("Birthplace: "));
+
+    h.line("1");
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryField)));
+    assert!(h.text().contains("Your character's birthplace: "));
+    h.line("The Hollow");
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryEdit)));
+    assert!(h.text().contains("The Hollow"));
+
+    h.line("11");
+    assert!(h.text().contains("Setting an age of"));
+    h.line("42");
+    h.line("X");
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryMenu)));
+    let (firstname, saved) = h.saved_registry().expect("the store got the registry");
+    assert_eq!(firstname, "Tester");
+    assert_eq!((saved.age, saved.lines[0].as_str()), (42, "The Hollow"));
+    assert_eq!(h.registry().unwrap().age, 42);
+
+    h.line("E");
+    h.line("1");
+    h.line("Elsewhere");
+    h.line("Q");
+    assert_eq!(h.registry().unwrap().lines[0], "The Hollow");
+    assert_eq!(
+        h.log
+            .iter()
+            .filter(|o| matches!(o, EngineOutput::Persist(PersistRequest::Registry { .. })))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn the_registry_editor_starts_from_the_loaded_registry() {
+    let mut h = Harness::new(|_| {});
+    h.engine.world.session_mut(h.id).unwrap().registry = Some(Registry {
+        age: 30,
+        lines: [
+            "The Hollow".into(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+        ],
+        updated: 0,
+    });
+    h.line("*");
+    h.line("R");
+    h.line("E");
+    let out = h.text_since(0);
+    assert!(out.contains("The Hollow"));
+    assert!(out.contains("\x1b[0;36;40m30"));
+}
+
+#[test]
+fn a_registry_field_is_cut_to_sixty_and_a_dot_clears_it() {
+    let mut h = Harness::new(|_| {});
+    h.line("*");
+    h.line("R");
+    h.line("E");
+    h.line("1");
+    h.line(&"x".repeat(70));
+    h.line("X");
+    assert_eq!(h.saved_registry().unwrap().1.lines[0].chars().count(), 60);
+
+    h.line("E");
+    h.line("1");
+    h.line(".");
+    h.line("X");
+    assert_eq!(h.registry().unwrap().lines[0], "");
+}
+
+#[test]
+fn an_invalid_registry_field_waits_for_the_next_screen() {
+    let mut h = Harness::new(|_| {});
+    h.line("*");
+    h.line("R");
+    h.line("E");
+    let mark = h.mark();
+    h.line("99");
+    assert!(!h.text_since(mark).contains("Invalid Entry!"));
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryEdit)));
+    let mark = h.mark();
+    h.line("");
+    assert!(h.text_since(mark).contains("Invalid Entry!"));
+}
+
+#[test]
+fn the_registry_card_shows_the_character_and_the_stored_fields() {
+    let mut h = Harness::new(|w| {
+        w.races.get_mut(&RaceNo(1)).unwrap().name = "Human".into();
+    });
+    let mut character = h
+        .engine
+        .world
+        .session(h.id)
+        .unwrap()
+        .character
+        .clone()
+        .unwrap();
+    character.firstname = "Nester".into();
+    character.lastname = "TheDupe".into();
+    character.title = "the Bold".into();
+    character.sex = b'M';
+    character.haircol = 4;
+    character.hairlen = 1;
+    character.eyecol = 13;
+    character.evil = 0;
+    character.gang.clear();
+    character.lifemins = 0;
+    h.line("*");
+    h.line("R");
+    h.line("L");
+    let mark = h.mark();
+    let id = h.id;
+    let mut registry = Registry::default();
+    registry.lines[0] = "The Hollow".into();
+    let offline = character.clone();
+    h.custom(move |w| {
+        silvermere_engine::state::plus::registry::on_lookup(
+            w,
+            id,
+            "Nester",
+            Some((offline, Some(registry))),
+            false,
+        )
+    });
+    let out = h.text_since(mark);
+    assert!(out.contains("Human          "));
+    assert!(out.contains("Male           "));
+    assert!(out.contains("brown          "));
+    assert!(out.contains("short          "));
+    assert!(out.contains("hazel          "));
+    assert!(out.contains("Neutral"));
+    assert!(out.contains("None"));
+    assert!(out.contains("Age: \x1b[0;36m17"));
+    assert!(out.contains("Birthplace: "));
+    assert!(out.contains("The Hollow"));
+    assert!(out.contains("Lookup which user? "));
+    assert_eq!(
+        h.state(),
+        Some(SessionState::Plus(PlusStep::RegistryLookup))
+    );
+
+    let mark = h.mark();
+    let id = h.id;
+    let registry = Registry {
+        age: 42,
+        ..Registry::default()
+    };
+    let offline = character.clone();
+    h.custom(move |w| {
+        silvermere_engine::state::plus::registry::on_lookup(
+            w,
+            id,
+            "Nester",
+            Some((offline, Some(registry))),
+            false,
+        )
+    });
+    assert!(h.text_since(mark).contains("Age: \x1b[0;36m42"));
+}
+
+#[test]
+fn a_missing_registry_lookup_answers_and_re_prompts() {
+    let mut h = Harness::new(|_| {});
+    h.line("*");
+    h.line("R");
+    h.line("L");
+    let mark = h.mark();
+    let id = h.id;
+    h.custom(move |w| {
+        silvermere_engine::state::plus::registry::on_lookup(w, id, "Nobody", None, false)
+    });
+    let out = h.text_since(mark);
+    assert!(out.contains("User not found!"));
+    assert!(out.contains("Lookup which user? "));
+    assert_eq!(
+        h.state(),
+        Some(SessionState::Plus(PlusStep::RegistryLookup))
+    );
+    h.line("x");
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryMenu)));
+}
+
+#[test]
+fn the_registry_search_starts_at_a_and_lists_one_name_per_cycle() {
+    let mut h = Harness::new(|_| {});
+    h.line("*");
+    h.line("R");
+    h.line("S");
+    h.line("");
+    assert!(
+        h.log
+            .iter()
+            .any(|o| matches!(o, EngineOutput::RegistryListing { from: 'A', .. }))
+    );
+    let id = h.id;
+    h.custom(move |w| {
+        silvermere_engine::state::plus::registry::on_listing(
+            w,
+            id,
+            vec!["Lars".into(), "Mia".into()],
+        )
+    });
+    assert!(h.text().contains("Press <enter> to stop the listing."));
+    let mark = h.mark();
+    h.tick();
+    assert!(h.text_since(mark).contains("Lars"));
+    let mark = h.mark();
+    h.tick();
+    assert!(h.text_since(mark).contains("Mia"));
+    let mark = h.mark();
+    h.tick();
+    assert!(h.text_since(mark).contains("2 registry entries found."));
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryMenu)));
+
+    h.line("S");
+    h.line("m");
+    assert!(
+        h.log
+            .iter()
+            .any(|o| matches!(o, EngineOutput::RegistryListing { from: 'M', .. }))
+    );
+}
+
+#[test]
+fn an_empty_registry_search_answers_twice() {
+    let mut h = Harness::new(|_| {});
+    h.line("*");
+    h.line("R");
+    h.line("S");
+    h.line("z");
+    let mark = h.mark();
+    let id = h.id;
+    h.custom(move |w| silvermere_engine::state::plus::registry::on_listing(w, id, Vec::new()));
+    let out = h.text_since(mark);
+    assert!(out.contains("No registry entries found!"));
+    assert!(out.contains("MUDREG"));
+    assert_eq!(
+        h.state(),
+        Some(SessionState::Plus(PlusStep::RegistryListing))
+    );
+
+    let mark = h.mark();
+    h.line("");
+    assert!(h.text_since(mark).contains("No registry entries found!"));
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryMenu)));
+}
+
+#[test]
+fn a_sysop_removes_a_registry_and_clears_an_online_cache() {
+    let mut h = Harness::sysop(|_| {});
+    let target = h.online_target(AccountId(2), "Target");
+    h.engine.world.session_mut(target).unwrap().registry = Some(Registry::default());
+    h.line("*");
+    h.line("R");
+    assert!(h.text().contains("Remove a Registry entry"));
+    h.line("R");
+    assert!(h.text().contains("Remove which user? "));
+    let mark = h.mark();
+    h.line("Target");
+    let out = h.text_since(mark);
+    assert!(out.contains("Removed custom registry for Target"));
+    assert!(h.log.iter().any(|o| matches!(
+        o,
+        EngineOutput::Persist(PersistRequest::DeleteRegistry { firstname })
+            if firstname == "Target"
+    )));
+    assert!(h.engine.world.session(target).unwrap().registry.is_none());
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryMenu)));
+
+    let mut h = Harness::new(|_| {});
+    h.line("*");
+    h.line("R");
+    h.line("R");
+    assert!(h.text().contains("Invalid Entry!"));
+    assert_eq!(h.state(), Some(SessionState::Plus(PlusStep::RegistryMenu)));
+}
+
+#[test]
+fn the_mudreg_command_asks_for_the_card_only_with_the_add_on() {
+    let mut h = Harness::new(|w| {
+        w.races.get_mut(&RaceNo(1)).unwrap().name = "Human".into();
+    });
+    h.engine.world.session_mut(h.id).unwrap().state = SessionState::Playing;
+    let mark = h.mark();
+    h.line("MUDREG Tester");
+    assert!(
+        h.log[mark..].iter().any(|o| matches!(
+            o,
+            EngineOutput::RegistryLookup { name, command: true, .. } if name == "Tester"
+        )),
+        "{:?}",
+        &h.log[mark..]
+    );
+    let id = h.id;
+    let character = h
+        .engine
+        .world
+        .session(id)
+        .unwrap()
+        .character
+        .clone()
+        .unwrap();
+    h.custom(move |w| {
+        silvermere_engine::state::plus::registry::on_lookup(
+            w,
+            id,
+            "Tester",
+            Some((character, None)),
+            true,
+        )
+    });
+    let out = h.text_since(mark);
+    assert!(out.contains("Tester"));
+    assert!(out.contains("Name: "));
+    assert!(out.ends_with('>'), "{out:?}");
+
+    let mut h = Harness::new(|w| w.config.addons = vec!["none".into()]);
+    h.engine.world.session_mut(h.id).unwrap().state = SessionState::Playing;
+    let mark = h.mark();
+    h.line("MUDREG Tester");
+    assert!(
+        !h.log[mark..]
+            .iter()
+            .any(|o| matches!(o, EngineOutput::RegistryLookup { .. }))
+    );
 }

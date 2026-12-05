@@ -75,6 +75,14 @@ pub fn handle_commands(world: &mut World, id: SessionId, line: &CommandLine) -> 
     if line.argc() == 0 {
         return Handled::NotCommand;
     }
+    // the add-on's card, as an in-realm word rather than a BBS-global command
+    if world.config.addon_enabled("plus")
+        && eq_ignore_case(line.first(), "MUDREG")
+        && line.argc() > 1
+    {
+        crate::state::plus::registry::command(world, id, line.arg(1));
+        return Handled::Wait;
+    }
     match parse_command(line.first()) {
         Some(cmd) => dispatch(world, id, cmd, line),
         None => Handled::NotCommand,

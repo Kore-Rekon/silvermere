@@ -44,6 +44,8 @@ pub struct Login {
     pub evil_points: Option<EvilRecord>,
     /// MajorMUD Plus's description for the account, if it has one.
     pub description: Option<silvermere_types::records::Description>,
+    /// MajorMUD Plus's registry for the character, if it has one.
+    pub registry: Option<silvermere_types::records::Registry>,
     /// The gossip key: `Perm::Gossip` (the account's `no_gossip` flag unset).
     pub may_gossip: bool,
     /// The auction key: `Perm::Auction`.
@@ -107,6 +109,7 @@ pub fn logged_in(world: &mut World, id: SessionId, login: Login) {
     s.account = Some(login.account);
     s.character = character.map(|c| *c);
     s.description = login.description;
+    s.registry = login.registry;
     // A stored row is a finished character (T-023: `save_player` writes only those).
     s.created = s.character.is_some();
     s.ust
