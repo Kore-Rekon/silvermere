@@ -57,6 +57,11 @@ fn main_menu_line(world: &mut World, input: Input<'_>, today: i64) -> Outcome {
     if eq_ignore_case(first, "changerace") && race_change::start(world, id) {
         return Outcome::Continue;
     }
+    // the add-on owns any command whose first character is `*`
+    if first.starts_with('*') && world.config.addon_enabled("plus") {
+        crate::state::plus::open(world, id);
+        return Outcome::Continue;
+    }
     match key(input.line) {
         Some('P' | 'E') => enter::enter_realm(world, id, today),
         Some('X') => return leave::leave_module(world, id),
