@@ -549,6 +549,20 @@ pub enum EngineOutput {
     ReloadConfig {
         id: SessionId,
     },
+    /// MajorMUD Plus: read one account's description by its user-id, for the sysop's view,
+    /// delete and approve. The answer comes back as `EngineInput::Custom` running
+    /// `state::plus::sysop::on_description_lookup`, with `None` when there is no account or
+    /// description (or the read failed).
+    DescriptionLookup {
+        id: SessionId,
+        name: String,
+    },
+    /// MajorMUD Plus: read every unapproved description for the sysop's listing. The answer
+    /// comes back as `EngineInput::Custom` running
+    /// `state::plus::sysop::on_description_listing`.
+    DescriptionListing {
+        id: SessionId,
+    },
     /// The sysop menu's D and H and REPORT USERS walk every stored character (T-055):
     /// `bin` flushes the writes, reads them all and answers with `EngineInput::Custom`
     /// running `state::sysop_menu::on_roster(world, id, characters)`.
@@ -778,6 +792,8 @@ impl<C: Clock, R: Rng> Engine<C, R> {
                 crate::state::listing::on_tick(world);
                 // the sysop menu's jobs and the sysop's paged reports (T-055)
                 crate::state::sysop_menu::on_tick(world);
+                // a Plus sysop's description listing, one user-id per cycle
+                crate::state::plus::sysop::on_tick(world);
                 // the store's acknowledgements waiting on logins in progress (T-088)
                 crate::player::settle_characters_written(world);
                 // the sysop's mutes and jails whose time is up

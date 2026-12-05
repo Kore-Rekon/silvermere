@@ -116,6 +116,8 @@ pub struct PlayerSession {
     pub editor: Option<crate::state::newchar::stat_editor::StatEditor>,
     /// MajorMUD Plus's description editor while it is open.
     pub desc_editor: Option<crate::state::plus::editor::DescriptionEditor>,
+    /// A sysop's MajorMUD Plus description listing while it runs.
+    pub plus_listing: Option<crate::state::plus::sysop::Listing>,
     /// Output waiting for the end of the event.
     pub output: OutputBatch,
     pub caps: Caps,
@@ -179,6 +181,7 @@ impl PlayerSession {
             autocmb: AutoCombat::default(),
             editor: None,
             desc_editor: None,
+            plus_listing: None,
             output: OutputBatch::default(),
             caps,
             ingame: InGame::Outside,
@@ -207,6 +210,7 @@ impl PlayerSession {
         self.editor_cp = 100;
         self.editor = None;
         self.desc_editor = None;
+        self.plus_listing = None;
     }
 
     /// Whether a terminal user is in the game: in a play state with a record

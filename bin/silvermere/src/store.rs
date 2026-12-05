@@ -90,6 +90,13 @@ pub enum Job {
         id: SessionId,
         game: Option<Box<silvermere_types::config::GameConfig>>,
     },
+    DescriptionLookup {
+        id: SessionId,
+        name: String,
+    },
+    DescriptionListing {
+        id: SessionId,
+    },
     GangQuery {
         id: SessionId,
         query: GangQuery,
@@ -445,6 +452,54 @@ async fn handle(
                 run: Box::new(move |w| match game {
                     Some(g) => w.config = *g,
                     None => tracing::warn!("SYSOP RELOAD: the configuration did not load"),
+                }),
+            });
+        }
+        Job::DescriptionLookup { id, name } => {
+            let found = match db.accounts().by_username(&name).await {
+                Ok(Some(account)) => match db.descriptions().get(account.id).await {
+                    Ok(description) => description.map(|d| (account.id, d)),
+                    Err(e) => {
+                        tracing::error!(%e, "MajorMUD Plus description read failed");
+                        None
+                    }
+                },
+                Ok(None) => None,
+                Err(e) => {
+                    tracing::error!(%e, "MajorMUD Plus account lookup failed");
+                    None
+                }
+            };
+            let _ = to_engine.send(EngineInput::Custom {
+                session: Some(id),
+                run: Box::new(move |w| {
+                    silvermere_engine::state::plus::sysop::on_description_lookup(
+                        w, id, &name, found,
+                    );
+                }),
+            });
+        }
+        Job::DescriptionListing { id } => {
+            let names = match db.descriptions().unapproved().await {
+                Ok(rows) => {
+                    let accounts = db.accounts().all().await.unwrap_or_default();
+                    let usernames: HashMap<AccountId, String> = accounts
+                        .into_iter()
+                        .map(|a| (a.id, a.account.username))
+                        .collect();
+                    rows.into_iter()
+                        .filter_map(|(account, _)| usernames.get(&account).cloned())
+                        .collect()
+                }
+                Err(e) => {
+                    tracing::error!(%e, "MajorMUD Plus description listing failed");
+                    Vec::new()
+                }
+            };
+            let _ = to_engine.send(EngineInput::Custom {
+                session: Some(id),
+                run: Box::new(move |w| {
+                    silvermere_engine::state::plus::sysop::on_description_listing(w, id, names);
                 }),
             });
         }

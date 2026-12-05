@@ -85,4 +85,24 @@ impl<'a> Descriptions<'a> {
         let mut conn = self.db.pool().acquire().await?;
         delete(&mut conn, account).await
     }
+
+    /// Every unapproved description with its account, for the sysop's listing.
+    pub async fn unapproved(&self) -> Result<Vec<(AccountId, Description)>> {
+        let mut a = Args::new();
+        a.add(false);
+        let rows = a
+            .query(
+                "SELECT account_id, text, approved, updated FROM character_descriptions \
+                 WHERE approved = $1 ORDER BY account_id"
+                    .to_string(),
+            )
+            .fetch_all(&self.db.pool())
+            .await?;
+        rows.iter()
+            .map(|r| {
+                let g = Get::new(r, "character_descriptions");
+                row(AccountId(g.i64("account_id")?), r)
+            })
+            .collect()
+    }
 }
