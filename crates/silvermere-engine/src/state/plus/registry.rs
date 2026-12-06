@@ -591,7 +591,7 @@ fn show_lines(
         let label = plus.registry_labels.get(i).map_or("", String::as_str);
         let mut out = String::new();
         if editing {
-            out.push_str(&format!("\x1b[0;37m{}->", i + 1));
+            out.push_str(&format!("\x1b[0;37m{:>2}->", i + 1));
         }
         out.push_str(label);
         out.push_str(&plus.registry_colour);

@@ -145,7 +145,10 @@ file installed they are loaded as an optional fifth message file. Only the short
 prompts and replies are committed. Everything not listed here follows the add-on, including
 its stock quirks: an empty description save still charges, a failed payment redraws the
 attempted text under the warning, `A` always answers `Done.`, and a registry lookup is by
-first name only. See [the engine note](engine/majormud-plus.md).
+first name only. The 2026-12-06 MBBS v10 recording of stock Plus confirms the menu markers,
+the Plus prompt, the registry card and labels, the life price and cap, and those quirks. It
+does not cover the description charge prompt, a saved-but-unapproved description, the paced
+approval listing, or a successful life purchase. See [the engine note](engine/majormud-plus.md).
 
 | Original | silvermere | Why |
 |---|---|---|
@@ -154,13 +157,13 @@ first name only. See [the engine note](engine/majormud-plus.md).
 | The add-on's options are re-read on a BBS reload | `[game.plus]` is read at startup; `SYSOP RELOAD` leaves it as it was, so a change needs a restart | the automatic host reload is not carried |
 | The option records in the add-on's message file | ignored; `[game.plus]` owns every value | one source for configuration |
 | A description is stored and printed verbatim, ANSI included | ANSI and C0 control bytes are stripped and non-CP437 text is refused | terminal-safety |
-| The host's full-screen editor | a port-only full-screen editor on non-scrolling ANSI terminals of at least 80x23 (Mudlet and other scrolling-log clients get the line-by-line fallback); Ctrl-G saves, Ctrl-O or Escape aborts | the host editor is not carried |
-| A description costs credits, copper and membership days | credits and days are dropped; `desc_copper = 0` makes edits free, and only copper is charged if a sysop sets it | no BBS credits or memberships |
-| A life costs credits, copper and membership days | credits and days are dropped; only `life_copper` is charged (default 10000) | same; lives are therefore cheaper |
+| The host's description editor: ANSI `LINEDT` (`^G` save, `^O` quit with a confirmation, `^X` line editor, `^T` topic, `^R` help, `^U`/`^D` paging, `^Z` config), else the Worldgroup `EDITOR OPTIONS:` menu | a port-only full-screen editor on non-scrolling ANSI terminals of at least 80x23 (Mudlet and other scrolling-log clients get a `:`-per-line fallback); Ctrl-G saves, Ctrl-O or Escape aborts without a confirmation | the host editor is not carried, and only the stock menu's list and save options were recorded |
+| A description costs credits, copper and membership days, and the shipped text says "off your membership" | credits and days are dropped; the prompt is `This will cost you N copper.`; `desc_copper = 0` makes edits free, and only copper is charged if a sysop sets it | no BBS credits or memberships |
+| A life costs credits, copper and membership days, and the shipped text says "from your membership" | credits and days are dropped; the prompt is `This will cost you N copper.`; only `life_copper` is charged (default 10000) | same; lives are therefore cheaper |
 | A pending description is mailed to `APPRUSER` | a log line and the sysop's `L` listing | no BBS mail |
-| The global `/mudreg` BBS verb | the in-realm `MUDREG` command | there are no BBS-global commands |
+| The only `MUDREG` is the BBS-global `/mudreg`; in-realm `MUDREG` is parsed as speech | the in-realm `MUDREG` command (there is no BBS-global command) | the port has no BBS-global commands; the in-realm command is a designed difference |
 | The registry card is an editable message-file template | the card is committed layout; the ten labels, prompts and value colour come from `[game.plus]` and are printed verbatim | the catalogue has no column widths; the labels remain sysop-editable |
-| The description, sysop and registry screens are message-file text | the optional `WCCMMPLS.MSG` supplies them; a placeholder shows without it, and the information screen's copyright line is dropped | the same policy as the base I/C/A screens |
+| The description, sysop and registry screens are message-file text, and the information screen carries the stock copyright line | the optional `WCCMMPLS.MSG` supplies them; a placeholder shows without it, and the information screen's copyright line is dropped | the same policy as the base I/C/A screens; the stock copyright line is what is dropped |
 | The add-on's offline utilities: action editor, database merge, contest tools, registry/description clearing | not carried | this is the runtime add-on only |
 
 ## Kept exact

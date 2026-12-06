@@ -30,7 +30,8 @@ opens descriptions, `R` registries, `I` the information screen and `X` returns t
 `[MAJORMUD]:` menu. `[L]` is shown when `buy_life` is true and `[S]` for a sysop. An empty
 line repaints; an unknown entry prints `Invalid Entry!`. `A` is the stock placeholder: a
 sysop sees `Not implemented yet.`, anyone else gets the menu again. A non-sysop `S` also
-repaints.
+repaints. The base menu's sysop line stays `[SYSOP] . For Sysop Menu`; the Plus menu's own
+line is `[S] . View/Delete Character Descriptions`.
 
 ## Descriptions
 
@@ -66,14 +67,23 @@ scrolling-log clients such as Mudlet and TinTin++ (named by their GMCP `Core.Hel
 port-only line-by-line fallback: the current text is printed, each line is prompted with
 `:`, `.` stops, `X` saves and `Q` aborts. Aborting changes nothing and charges nothing.
 
+Stock instead hands the text to the host editor. With ANSI that is the full-screen `LINEDT`
+(`^G` save, `^O` quit with `Are you sure you want to quit?`, `^X` line editor, `^T` topic,
+`^R` help, `^U`/`^D` paging and `^Z` config); without ANSI it is the Worldgroup
+`EDITOR OPTIONS:` menu (`S/A/L/C/H/R/D/I/N/U`). The host editor is not carried, so the port's
+key map and fallback are its own. The recording exercised only the menu's list and save
+options; the others are not reproduced.
+
 The description menu shows the current text or `<None>`, followed by the approval warning
 when the stored record is missing or unapproved. `D` edits, `A` shows the about screen and
 `X` goes back to the Plus menu. An invalid entry redraws the description and menu without
 the warning when there is no record.
 
 A charge confirmation is shown only when a charge applies. Its copper-only wording replaces
-the original's credits-and-membership-days line. `Y`, `Ye` and `Yes` continue, as any
-case-insensitive prefix of `yes`; anything else returns to the description menu.
+the original's credits-and-membership-days line; the shipped description text uses "off your
+membership" for its day clause, while the life prompt uses "from". `Y`, `Ye` and `Yes`
+continue, as any case-insensitive prefix of `yes`; anything else returns to the description
+menu.
 
 ### Sysop description tools
 
@@ -125,15 +135,18 @@ uses the same legal-level names as the rest of the game.
 
 `MUDREG <first name>` is the in-realm version of `L`. It answers with the card and the normal
 game prompt rather than the registry lookup prompt, and it exists only with the add-on
-enabled. The original's global `/mudreg` BBS verb becomes the in-realm `MUDREG` command; see
-[differences.md](../differences.md#majormud-plus).
+enabled. In stock the only `MUDREG` is the BBS-global `/mudreg`; typing `MUDREG` inside the
+realm is speech. The port has no BBS-global command, so the in-realm command is a designed
+difference; see [differences.md](../differences.md#majormud-plus).
 
 ## Buying a life
 
 `[L]` is offered when `buy_life` is true. It first prints the copper-only price and the
-confirmation prompt; `Y`, `Ye` and `Yes` continue, and any other answer repaints the Plus
-menu without another message. The price is fixed when it is printed, so the amount the player
-confirms is the amount charged. Only after a yes are the conditions checked, in this order:
+confirmation prompt; the stock sentence names credits, copper and days and says "from your
+membership", while the port prints only the copper clause. `Y`, `Ye` and `Yes` continue, and
+any other answer repaints the Plus menu without another message. The price is fixed when it
+is printed, so the amount the player confirms is the amount charged. Only after a yes are the
+conditions checked, in this order:
 
 1. no character: `You don't appear to have a MajorMUD character!`;
 2. nine lives: `You may not purchase any more lives.`;
@@ -198,6 +211,8 @@ the life purchase. `crates/silvermere-text/tests/package_text.rs` covers the opt
 file, its placeholders and the copyright drop. The engine snapshots pin the rendered Plus
 screens; the text snapshots pin the menu lines.
 
-The add-on's behaviour is read from its shipped message file and option records and recorded
-above; no stock 1.11p capture covers the add-on yet, so the tests name the page section they
-pin rather than a capture.
+The 2026-12-06 MBBS v10 recording of stock Plus covers the menu markers and prompt, the
+description menu, the full-screen editor's key bar, the life price and cap, the registry
+labels and card, and the quirks above. It does not cover the description charge prompt, a
+saved-but-unapproved description, the paced approval listing, or a successful life purchase;
+those tests name the page section and the shipped option records instead.

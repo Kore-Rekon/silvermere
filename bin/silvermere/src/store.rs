@@ -134,7 +134,8 @@ enum Failure {
 }
 
 impl Failure {
-    /// The failure answer `job` owes, or `None` for a write (and `Reload`).
+    /// The failure answer `job` owes, or `None` for a write, `Reload`, and the add-on
+    /// reads, which answer their own failures.
     fn of(job: &Job) -> Option<Self> {
         match job {
             Job::NameCheck { id, .. } => Some(Self::NameCheck(*id)),
@@ -142,7 +143,13 @@ impl Failure {
             Job::GangQuery { id, query } => Some(Self::Gang(*id, query.clone())),
             Job::CleanupScan => Some(Self::Cleanup),
             Job::AccountDeleteScan { account } => Some(Self::AccountDelete(*account)),
-            Job::Persist(_) | Job::Reload { .. } => None,
+            Job::Persist(_)
+            | Job::Reload { .. }
+            | Job::DescriptionLookup { .. }
+            | Job::DescriptionListing { .. }
+            | Job::RegistryLoad { .. }
+            | Job::RegistryLookup { .. }
+            | Job::RegistryListing { .. } => None,
         }
     }
 
