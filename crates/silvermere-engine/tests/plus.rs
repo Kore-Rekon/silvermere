@@ -660,7 +660,7 @@ fn a_listing_answer_after_leaving_the_step_is_ignored() {
 }
 
 // The add-on's charge rules as recorded in docs/engine/majormud-plus.md ("Descriptions"),
-// read from its shipped message and option records. The 2026-12-06 MBBS v10 recording has no
+// read from its shipped message and option records. The tests/captures/plus-v10/ set has no
 // charge prompt because the board priced descriptions at zero.
 #[test]
 fn a_charge_is_taken_before_an_empty_save_and_not_for_an_unapproved_edit() {
@@ -754,7 +754,7 @@ fn the_sysop_menu_opens_only_for_a_sysop() {
 }
 
 // `A` is the add-on's unadvertised placeholder: a sysop sees `Not implemented yet.`, anyone
-// else just gets the Plus menu again (the 2026-12-06 MBBS v10 Plus recording).
+// else just gets the Plus menu again (the tests/captures/plus-v10/plus-menu capture).
 #[test]
 fn a_non_sysop_repaints_and_a_sysop_sees_not_implemented() {
     let mut h = Harness::new(|_| {});
@@ -1043,7 +1043,7 @@ fn the_registry_editor_saves_and_discards() {
     assert!(out.contains("Default based on time played"));
     assert!(out.contains("Birthplace: "));
     // the stock editor numbers its fields right-aligned: ` 1->` to ` 9->`, then `10->` and
-    // `11->` (the 2026-12-06 MBBS v10 Plus recording)
+    // `11->` (the tests/captures/plus-v10/plus-registry capture)
     assert!(out.contains("\x1b[0;37m 1->"));
     assert!(out.contains("\x1b[0;37m 9->"));
     assert!(out.contains("\x1b[0;37m10->"));
@@ -1545,8 +1545,8 @@ fn an_invalid_registry_field_waits_for_the_next_screen() {
 }
 
 // The shipped registry card, read from the add-on's message file and recorded in
-// docs/engine/majormud-plus.md ("Registries"). Its layout and colours match the 2026-12-06
-// MBBS v10 recording of stock Plus.
+// docs/engine/majormud-plus.md ("Registries"). Its layout and colours match the
+// tests/captures/plus-v10/plus-registry capture of stock Plus.
 #[test]
 fn the_registry_card_shows_the_character_and_the_stored_fields() {
     let mut h = Harness::new(|w| {
@@ -1713,8 +1713,8 @@ fn stopping_a_registry_listing_before_the_first_name_still_counts() {
 }
 
 // The add-on's empty-search answer as recorded in docs/engine/majormud-plus.md
-// ("Registries"): the no-record answer goes out and the next line, the stock listing's stop
-// line, answers it again.
+// ("Registries") and tests/captures/plus-v10/plus-registry-search-empty: the no-record
+// answer goes out and the next line, the stock listing's stop line, answers it again.
 #[test]
 fn an_empty_registry_search_answers_twice() {
     let mut h = Harness::new(|_| {});
@@ -1771,7 +1771,7 @@ fn a_sysop_removes_a_registry_and_clears_an_online_cache() {
 
 // Stock has only the BBS-global `/mudreg`; in-realm `MUDREG` is speech. The port adds the
 // in-realm command as a designed difference (docs/differences.md, "MajorMUD Plus"; the
-// 2026-12-06 MBBS v10 recording).
+// tests/captures/plus-v10/plus-registry-lookup capture).
 #[test]
 fn the_mudreg_command_asks_for_the_card_only_with_the_add_on() {
     let mut h = Harness::new(|w| {
@@ -1832,10 +1832,11 @@ fn escape(bytes: &[u8]) -> String {
 
 // The add-on's menu layout and short lines, as docs/engine/majormud-plus.md ("State and
 // entry", "Descriptions", "Sysop description tools", "Registries", "Buying a life") records
-// them from its shipped message file and option records. The 2026-12-06 MBBS v10 recording
+// them from its shipped message file and option records. The tests/captures/plus-v10/ set
 // confirms the menu markers, prompt, labels, life cap and quirks. The long screens are the
 // package placeholders here, so the pins hold the layout and the short lines without
-// committing the add-on's prose.
+// committing the add-on's prose; `bin/silvermere/tests/plus_screens.rs` renders them from an
+// installed file.
 #[test]
 fn the_plus_screens_are_pinned() {
     let mut h = Harness::sysop(|w| {
@@ -1895,9 +1896,9 @@ fn the_plus_screens_are_pinned() {
 }
 
 // The add-on's life purchase as recorded in docs/engine/majormud-plus.md ("Buying a life"):
-// the price screen first, then the checks on a yes. The 2026-12-06 MBBS v10 recording
-// confirms the price wording and the nine-life refusal; the success path was not recorded
-// because the test character was already at the cap.
+// the price screen first, then the checks on a yes. The tests/captures/plus-v10/plus-life
+// capture confirms the price wording and the nine-life refusal; the success path was not
+// recorded because the test character was already at the cap.
 #[test]
 fn buying_a_life_charges_copper_and_adds_one() {
     let mut h = Harness::new(|_| {});

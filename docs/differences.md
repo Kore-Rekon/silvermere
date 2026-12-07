@@ -145,8 +145,10 @@ file installed they are loaded as an optional fifth message file. Only the short
 prompts and replies are committed. Everything not listed here follows the add-on, including
 its stock quirks: an empty description save still charges, a failed payment redraws the
 attempted text under the warning, `A` always answers `Done.`, and a registry lookup is by
-first name only. The 2026-12-06 MBBS v10 recording of stock Plus confirms the menu markers,
-the Plus prompt, the registry card and labels, the life price and cap, and those quirks. It
+first name only. The 2026-12-06 MBBS v10 recording of stock Plus
+([`tests/captures/plus-v10/`](../tests/captures/plus-v10/README.md)) confirms the menu
+markers, the Plus prompt, the registry card and labels, the life price and cap, and those
+quirks. It
 does not cover the description charge prompt, a saved-but-unapproved description, the paced
 approval listing, or a successful life purchase. See [the engine note](engine/majormud-plus.md).
 
