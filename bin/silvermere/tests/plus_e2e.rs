@@ -3,7 +3,8 @@
 //! variants and persistence across a restart. The engine's own tests
 //! (`crates/silvermere-engine/tests/plus.rs`) pin the state machine; these pin the socket, the
 //! login gate and the store round trip. The add-on's long screens are placeholders here: the
-//! testkit's stock assets leave `WCCMMPLS.MSG` out.
+//! testkit's stock assets leave `WCCMMPLS.MSG` out. `tests/plus_screens.rs` renders them in a
+//! process of its own with an installed file.
 
 use crate::common;
 

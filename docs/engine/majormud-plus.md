@@ -207,12 +207,14 @@ activation codes are `game.addons`. The full list of dropped or changed behaviou
 
 `crates/silvermere-engine/tests/plus.rs` covers the menu entry and dispatch, the description
 flow and its charges and approval rules, the sysop tools, the registry editor/card/lookup and
-the life purchase. `crates/silvermere-text/tests/package_text.rs` covers the optional package
-file, its placeholders and the copyright drop. The engine snapshots pin the rendered Plus
-screens; the text snapshots pin the menu lines.
+the life purchase. `bin/silvermere/tests/plus_screens.rs` renders the six long screens from an
+installed `WCCMMPLS.MSG` (a synthetic fixture by default, or a licensed file through
+`SILVERMERE_PLUS_MSG`). `crates/silvermere-text/tests/package_text.rs` covers the optional
+package file, its placeholders and the copyright drop. The engine snapshots pin the rendered
+Plus screens; the text snapshots pin the menu lines.
 
-The 2026-12-06 MBBS v10 recording of stock Plus covers the menu markers and prompt, the
+The `tests/captures/plus-v10/` captures of stock Plus cover the menu markers and prompt, the
 description menu, the full-screen editor's key bar, the life price and cap, the registry
-labels and card, and the quirks above. It does not cover the description charge prompt, a
+labels and card, and the quirks above. They do not cover the description charge prompt, a
 saved-but-unapproved description, the paced approval listing, or a successful life purchase;
 those tests name the page section and the shipped option records instead.
